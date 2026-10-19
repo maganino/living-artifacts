@@ -2893,9 +2893,28 @@
   var DK_OK = /^(now|wired today|high\b|yes|done|decided|live)/i;
   var DK_PART = /^(partial|conditional|interim|by inference|approximable|elsewhere|site-level|unknown|platform (yes|likely)|likely|probably|needs checking|automatable|medium|low to medium|medium to low)/i;
   var DK_NO = /^(not measurable|not from|customer|low\b|blocked|no capability|outside)/i;
+  /* Tag columns. A table names them in b.pillCols (column headers), and every
+     value in such a cell, split on " · ", becomes a pill. b.pillTones maps a
+     value to a status tone (ok, part, no, tier) for values that carry a
+     judgement; b.pillHues maps a value to a hue for values that only carry
+     identity. A value in neither stays a neutral pill rather than getting a
+     generated colour, so the same word never shows in two colours. */
+  function dkPillCell(b, hd, t) {
+    var cols = (b.pillCols || []).map(function (h) { return String(h).trim().toLowerCase(); });
+    if (cols.indexOf(hd) === -1) return null;
+    var tones = b.pillTones || {}, hues = b.pillHues || {};
+    return t.split(/\s+·\s+/).map(function (x) {
+      x = x.trim();
+      if (tones[x]) return '<span class="pill ' + esc(tones[x]) + '">' + esc(x) + '</span>';
+      if (hues[x] != null) return '<span class="la-tag la-role" style="--tag-h:' + (+hues[x] || 0) + '">' + esc(x) + '</span>';
+      return '<span class="pill tier">' + esc(x) + '</span>';
+    }).join(' ');
+  }
   function dkCellHtml(b, head, ci, text, key) {
     var t = String(text == null ? '' : text).trim(), hd = String(head[ci] || '').trim().toLowerCase();
     if (!t) return '';
+    var pc = dkPillCell(b, hd, t);
+    if (pc != null) return pc;
     if (hd === 'in skill / code' || hd === 'in skill/code') {
       return t.replace(/✓/g, '<span class="yes">✓</span>').replace(/✗/g, '<span class="nope">✗</span>').replace(/≠/g, '<span class="pill part">≠</span>');
     }

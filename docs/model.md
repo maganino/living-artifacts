@@ -70,6 +70,7 @@ Per-type content fields:
 | `para` | `text` | textarea — the text |
 | `list` | `items[]`, `ordered` | textarea — one item per line |
 | `table` | `head[]`, `rows[][]`, `cellNotes{}`, `variant` (`plain`, `striped`, `roles`) | **a grid**: a heading input per column, a body cell that wraps and grows to its text; Enter moves down a row; a cell never holds a newline; `as text` falls back to TSV |
+| `table` (tags) | `pillCols[]`, `pillTones{}`, `pillHues{}` | desk-research only: the named columns render each ` · `-separated value as a pill, toned or hued by value; edited as ordinary cells |
 | `code` | `text`, `lang` | textarea — the text |
 | `callout` | `title`, `text` | textarea — title, blank line, body |
 | `mermaid` | `text` | textarea — the diagram source |

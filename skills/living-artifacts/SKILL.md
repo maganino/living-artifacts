@@ -778,6 +778,11 @@ How the model maps onto it:
   its first cell is a group row; pills are read off the column name
   (`Detectable`, `Actually`, `Reversibility`, `Tier`, `Surface`, `Answers`,
   `Effort`, `In skill / code`).
+- **Tag columns:** `pillCols` on a table names the columns whose cells are
+  tags. Each value, split on ` · `, becomes a pill: `pillTones` maps a value
+  to a status tone (`ok`, `part`, `no`, `tier`), `pillHues` maps a value to a
+  hue for identity only. A value in neither is a neutral pill. Give the same
+  maps to every table that shows the same tags, so a word keeps its colour.
 - **Callouts:** `decision` parses `"D-1 · question. Open|Decided."` as its
   title, an `**Options:** (a) … (b) …` paragraph into chips and a
   `**Recommendation:** (a) …` paragraph into the filled chip; `warning` is the
