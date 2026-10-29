@@ -280,8 +280,8 @@ export function vendorBrand(repo) {
   const uri = (svg) => 'data:image/svg+xml,' + encodeURIComponent(
     svg.trim().replace(/\s*\n\s*/g, ' ')).replace(/'/g, '%27');
   const logos = {};
-  for (const [key, name] of [['DK_LOGO', 'verbolia-wordmark-black'],
-                             ['DK_LOGO_WHITE', 'verbolia-wordmark-white']]) {
+  for (const [key, name] of [['DK_LOGO', 'verbolia-wordmark-color'],
+                             ['DK_LOGO_WHITE', 'verbolia-wordmark-color-white']]) {
     logos[key] = uri(readFileSync(join(bundle, 'logos/svg', name + '.svg'), 'utf8'));
   }
   /* The whole icon set is vendored for the reference page, but only the icons
