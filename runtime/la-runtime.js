@@ -2469,8 +2469,28 @@
     if (!t.spans) return true;             /* the whole block was rewritten */
     return t.spans.some(function (sp) { return sp && sp.cell === key; });
   }
+  /* Tag columns in the house and brief layouts. Same contract as the research
+     layout's dkPillCell: a table names its tag columns in b.pillCols, every
+     value in such a cell (split on " · ") becomes a pill, b.pillTones gives a
+     value a status tone (ok, part, no, tier) and b.pillHues a hue for identity
+     only. A value in neither is a neutral pill. Until 9 December 2026 only the
+     research layout drew these, so a table moved into a PRD lost its colours. */
+  function rPillCell(b, text, key) {
+    var t = String(text == null ? '' : text).trim();
+    if (!t) return '';
+    var tones = b.pillTones || {}, hues = b.pillHues || {};
+    var pills = t.split(/\s+\u00B7\s+/).map(function (x) {
+      x = x.trim();
+      if (tones[x]) return '<span class="pill ' + esc(tones[x]) + '">' + esc(x) + '</span>';
+      if (hues[x] != null) return '<span class="pill role" style="--role-h:' + (+hues[x] || 0) + '">' + esc(x) + '</span>';
+      return '<span class="pill tier">' + esc(x) + '</span>';
+    }).join(' ');
+    return cellChanged(b, key) ? '<mark class="la-chg' + (chgOwner === 'viewer' ? ' mine' : '') + '">' + pills + '</mark>' : pills;
+  }
   function rTableInner(b) {
     var head = b.head || [], rows = b.rows || [], rcols = roleColumns(head);
+    var pcols = (b.pillCols || []).map(function (h) { return String(h).trim().toLowerCase(); });
+    var isPill = head.map(function (h) { return pcols.indexOf(String(h).trim().toLowerCase()) !== -1; });
     /* `roles` is the permissions table from the house PRD template: a Role /
        Can view / Can change grid whose first column never wraps. It was the one
        component that template had and this runtime could not draw. */
@@ -2480,7 +2500,7 @@
       out += '<thead><tr>' + head.map(function (h, hi) { return '<th>' + inline(h) + thInfo(b, h, hi) + '</th>'; }).join('') + '</tr></thead>';
     }
     out += '<tbody>' + rows.map(function (r, ri) {
-      return '<tr>' + r.map(function (c, ci) { return '<td>' + rCell(b, c, !!rcols[ci], 'r' + ri + 'c' + ci) + '</td>'; }).join('') + '</tr>';
+      return '<tr>' + r.map(function (c, ci) { return '<td>' + (isPill[ci] ? rPillCell(b, c, 'r' + ri + 'c' + ci) : rCell(b, c, !!rcols[ci], 'r' + ri + 'c' + ci)) + '</td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table></div>';
     return out;
   }

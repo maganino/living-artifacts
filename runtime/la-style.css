@@ -1027,3 +1027,11 @@ body.la-placing { cursor: copy; }
   box-shadow: inset 0 -1px 0 var(--border); }
 @media print { .house:not(.desk) .tbl-wrap { max-height: none; overflow: visible; }
   .house:not(.desk) .tbl-wrap thead th { position: static; } }
+
+/* Status tones for tag columns outside the research layout, which has its own.
+   Built from the house tokens the importance pills already use. */
+.house:not(.desk) .pill.ok { background: color-mix(in srgb, var(--green) 14%, var(--surface)); color: var(--green-text); }
+.house:not(.desk) .pill.part { background: color-mix(in srgb, var(--yellow) 22%, var(--surface)); color: var(--yellow-text); }
+.house:not(.desk) .pill.no { background: color-mix(in srgb, var(--red) 14%, var(--surface)); color: var(--red-text); }
+.house:not(.desk) .pill.tier { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.house:not(.desk) td .pill + .pill { margin-left: 2px; }
