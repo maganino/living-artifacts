@@ -369,6 +369,12 @@ a column drops the notes on it and shifts the rest. An edit made through
 `as text` can still strand one, and a stranded note keeps rendering against
 whatever now sits in that cell — check them after restructuring a table.
 
+## A long table keeps its header
+
+In the house and brief layouts a table scrolls inside its own frame once it is
+taller than 80% of the window, and its header row stays at the top of the frame.
+Nothing in the model asks for it: it is a rendering rule for every table.
+
 ## Role chips — an owner column is a function, not a person
 
 A table cell that is nothing but role names renders as coloured chips, one fixed

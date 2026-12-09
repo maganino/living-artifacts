@@ -1015,3 +1015,15 @@ body.la-placing { cursor: copy; }
   padding: 10px 12px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
 .house .la-badge.la-badge-tip:focus { outline: 2px solid var(--core-orange, var(--accent)); outline-offset: 2px; }
 @media print { .house .la-badge.la-badge-tip::after { display: none !important; } }
+
+/* A long table keeps its header in view. The wrapper scrolls both ways and is
+   capped to the window, because a sticky header does nothing inside a wrapper
+   that only scrolls sideways: the page scrolls, not the wrapper, and the
+   header leaves with the first row. A short table is under the cap and looks
+   exactly as before. The research layout freezes its own header and is left
+   alone. Mina's rule for every artefact, 9 December 2026. */
+.house:not(.desk) .tbl-wrap { overflow: auto; max-height: 80vh; }
+.house:not(.desk) .tbl-wrap thead th { position: sticky; top: 0; z-index: 3; background: var(--surface-2);
+  box-shadow: inset 0 -1px 0 var(--border); }
+@media print { .house:not(.desk) .tbl-wrap { max-height: none; overflow: visible; }
+  .house:not(.desk) .tbl-wrap thead th { position: static; } }
