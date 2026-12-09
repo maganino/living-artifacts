@@ -2612,9 +2612,23 @@
     }
     return wrapBlk(h, '<div class="card">' + kick + '<h3>' + rText(h, text) + '</h3>' + blocks.map(rBlock).join('') + '</div>', 'la-cardblk');
   }
+  /* A section that follows a format carries the format's own description of
+     what the section is for. Once the section is written that description is
+     a reference, not reading matter, so where the section also carries the
+     format's pill the description moves into the pill: hover or focus shows
+     it at once. A description on a section with no pill has nowhere else to
+     go and stays a paragraph under the heading. */
+  function rBadge(b) {
+    if (!b || !b.badge) return '';
+    if (b.info) {
+      return '<span class="la-badge la-badge-tip" tabindex="0" aria-label="' + esc(b.badge + ': ' + b.info)
+        + '" data-tip="' + esc(b.info) + '">' + esc(b.badge) + '</span>';
+    }
+    return '<span class="la-badge" title="This section comes from ' + esc(b.badge) + '">' + esc(b.badge) + '</span>';
+  }
   function rSubHead(b) {
-    var info = b.info ? '<p>' + inline(b.info) + '</p>' : '';
-    var badge = b.badge ? '<span class="la-badge" title="This section comes from ' + esc(b.badge) + '">' + esc(b.badge) + '</span>' : '';
+    var info = (b.info && !b.badge) ? '<p>' + inline(b.info) + '</p>' : '';
+    var badge = rBadge(b);
     return wrapBlk(b, '<div class="sub-head" id="' + esc(b.id) + '"><h3>' + icon(b.icon, 'la-icon-head') + rText(b, b.text || '') + badge + '</h3>' + info + '</div>');
   }
   function rSectionBody(sec) {
@@ -2710,12 +2724,11 @@
       /* The section's `info` is the template's own description of what the
          section is for. It is rendered by all three layouts; the house was the
          last to get it, because the flat block list used to carry it instead. */
-      var sinfo = (sec.block && sec.block.info) ? '<p>' + inline(sec.block.info) + '</p>' : '';
+      var sinfo = (sec.block && sec.block.info && !sec.block.badge) ? '<p>' + inline(sec.block.info) + '</p>' : '';
       /* `badge` says which sections a template demands, so a reader can tell
-         them from the ones this document added. */
-      var sbadge = (sec.block && sec.block.badge)
-        ? '<span class="la-badge" title="This section comes from ' + esc(sec.block.badge) + '">'
-          + esc(sec.block.badge) + '</span>' : '';
+         them from the ones this document added. It also carries the format's
+         description of the section, on hover: see rBadge. */
+      var sbadge = rBadge(sec.block);
       var inner = '<div class="sec-head">' + (sec.eyebrow ? '<div class="eyebrow">' + esc(sec.eyebrow) + '</div>' : '')
         + (sec.claim ? '<h2>' + (sec.block ? icon(sec.block.icon, 'la-icon-head') : '')
             + (sec.block ? rText(sec.block, sec.claim) : inline(sec.claim)) + sbadge + '</h2>' : '') + sinfo + '</div>';

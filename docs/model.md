@@ -119,6 +119,13 @@ so a reader can tell the sections a template requires from the ones this
 document invented. It is set when the document is generated and the reader's
 edits to the title or the guidance never touch it.
 
+**A heading with both a `badge` and an `info` shows the `info` from the badge.**
+In the house and brief layouts the description is not printed under the heading:
+hovering or focusing the pill shows it at once. It is reference for whoever
+fills the section, not reading matter once the section is written. A heading
+with an `info` and no `badge` still prints it as a paragraph. Asked for by Mina
+on 9 December 2026, on the first PRD he read with all eleven descriptions open.
+
 **An empty section keeps its heading.** A section with no blocks renders a `<>`
 placeholder; clicking it starts a block there, ready to type. That is the point:
 when a document follows a template, every section the template names stays
