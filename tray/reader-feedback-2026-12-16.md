@@ -31,7 +31,7 @@ Mina asked for the rules he gave on the in-context keywords page to hold on ever
 
 - A point id in a sentence (C-11, D-3) links to the table row, decision or callout that defines it, with its title on hover. A row defines an id when its first cell is the id alone.
 - A part whose title holds Decisions, Questions or Register opens folded, with a count. A link into it opens it.
-- A table cell over 180 characters shows three lines and a "more" control.
+- Removed the same day: three lines and a "more" control on long table cells. Mina chose full text always, no folding in tables.
 - The change rail of a block is a button: clicked, it fades and the side navigation stops counting that section. Kept per reader in `localStorage` under `la-read:<docId>`, by block id and revision, so a new round brings it back.
 - Still missing from his list: one rail per changed sub-block rather than per block, and the orange dot variant of the side panel.
 

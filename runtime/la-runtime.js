@@ -187,13 +187,12 @@
        - a point id in a sentence (C-11, D-3) is a link to the row or the
          decision that defines it, with its title on hover;
        - a part named Decisions, Questions or Register opens folded;
-       - a long table cell shows three lines until asked for the rest;
        - a change rail is clickable: read once, it fades, and the side
          navigation stops counting it;
        - a table row can be removed from the row itself.
      Fold, expand and read state belong to the reader's screen, never to the
      document. */
-  var regOpen = false, cellOpen = {};
+  var regOpen = false;
   function readKey() { return 'la-read:' + (model && model.docId); }
   function readMarks() { try { return JSON.parse(localStorage.getItem(readKey()) || '{}') || {}; } catch (e) { return {}; } }
   function dkEnhance(house) {
@@ -294,34 +293,6 @@
         });
       });
     }
-
-    /* long cells: three lines, the rest on request */
-    [].forEach.call(wrap.querySelectorAll('.tablewrap table'), function (tb, ti) {
-      [].forEach.call(tb.tBodies[0] ? tb.tBodies[0].rows : [], function (tr, ri) {
-        [].forEach.call(tr.cells, function (td, ci) {
-          if (cellText(td).length < 180 || td.colSpan > 1) return;
-          var key = ti + ':' + ri + ':' + ci, box = document.createElement('div');
-          box.className = 'cell-clamp';
-          [].slice.call(td.childNodes).forEach(function (n) {
-            if (n.nodeType === 1 && /\bla-cell/.test(n.className || '')) return;
-            box.appendChild(n);
-          });
-          td.insertBefore(box, td.firstChild);
-          var more = document.createElement('button');
-          more.type = 'button'; more.className = 'cell-more';
-          function set(on) { box.classList.toggle('open', on); more.textContent = on ? 'less' : 'more'; more.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) cellOpen[key] = 1; else delete cellOpen[key]; }
-          more.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); set(!box.classList.contains('open')); });
-          box.parentNode.insertBefore(more, box.nextSibling);
-          set(!!cellOpen[key]);
-          /* The control only exists where three lines really cut something.
-             A cell that fits is left as it was (Mina, 16 December 2026). */
-          setTimeout(function () {
-            if (box.classList.contains('open') || !box.clientHeight) return;
-            if (box.scrollHeight <= box.clientHeight + 2) { more.hidden = true; box.classList.add('open'); }
-          }, 0);
-        });
-      });
-    });
 
     if (!pageEdit) return;
 

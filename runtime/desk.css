@@ -365,9 +365,6 @@ th:last-child .th-pop, th:nth-last-child(2) .th-pop { left: auto; right: -12px; 
 .house.desk .reg-fold { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; font: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; padding: 4px 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
 .house.desk .reg-fold:hover { border-color: var(--ink-4); color: var(--ink); }
 .house.desk .reg-count { font-weight: 400; color: var(--ink-3); }
-.house.desk .cell-clamp:not(.open) { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.house.desk .cell-more { display: inline-block; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--ink-3); text-decoration: underline; cursor: pointer; }
-.house.desk .cell-more:hover { color: var(--ink); }
 .house.desk .la-blk[data-touched="claude"]::before { content: none; }
 .house.desk .chg-rail { position: absolute; left: -14px; top: 2px; bottom: 2px; width: 11px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 3; }
 .house.desk .chg-rail::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--changed, #7c4dff); }
@@ -379,4 +376,4 @@ th:last-child .th-pop, th:nth-last-child(2) .th-pop { left: auto; right: -12px; 
 .house.desk .row-x { position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; padding: 0; line-height: 18px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--surface); color: var(--ink-3); font-size: 14px; cursor: pointer; opacity: 0; transition: opacity .12s; z-index: 3; }
 .house.desk tbody tr:hover .row-x, .house.desk .row-x:focus { opacity: 1; }
 .house.desk .row-x:hover { color: var(--no-fg); border-color: var(--no-fg); }
-@media print { .house.desk .group.reg > section { display: block !important; } .house.desk .cell-clamp { display: block !important; } .house.desk .cell-more, .house.desk .row-x, .house.desk .reg-fold { display: none !important; } }
+@media print { .house.desk .group.reg > section { display: block !important; } .house.desk .row-x, .house.desk .reg-fold { display: none !important; } }
