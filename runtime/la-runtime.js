@@ -180,6 +180,211 @@
     return r;
   }
   function doneCls(rev) { return ' done' + (rev != null && rev >= latestClaudeRev() ? ' recent' : ''); }
+  /* ---------------------------------------------------- reading aids ----
+     Asked for by Mina on 16 December 2026, after the same rules were built by
+     hand into one page (in-context keywords). A pass over the rendered desk
+     page, so nothing here reaches the model except a removed row:
+       - a point id in a sentence (C-11, D-3) is a link to the row or the
+         decision that defines it, with its title on hover;
+       - a part named Decisions, Questions or Register opens folded;
+       - a long table cell shows three lines until asked for the rest;
+       - a change rail is clickable: read once, it fades, and the side
+         navigation stops counting it;
+       - a table row can be removed from the row itself.
+     Fold, expand and read state belong to the reader's screen, never to the
+     document. */
+  var regOpen = false, cellOpen = {};
+  function readKey() { return 'la-read:' + (model && model.docId); }
+  function readMarks() { try { return JSON.parse(localStorage.getItem(readKey()) || '{}') || {}; } catch (e) { return {}; } }
+  function dkEnhance(house) {
+    var wrap = house.querySelector(':scope > .wrap') || house;
+    var ID = /^[A-Z]{1,3}-\d+$/, defs = {};
+    /* a cell's words, without the pins and notes the page hangs on it */
+    function cellText(td) {
+      var t = '';
+      [].forEach.call(td.childNodes, function (n) { if (!(n.nodeType === 1 && /\bla-cell/.test(n.className || ''))) t += n.textContent || ''; });
+      return t.trim();
+    }
+    function clip1(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 140 ? t.slice(0, 137) + '…' : t; }
+    function define(id, node, title, skip) {
+      if (defs[id] || !node) return;
+      if (!node.id) node.id = 'pt-' + id;
+      defs[id] = { node: node, title: clip1(title), skip: skip };
+    }
+    [].forEach.call(wrap.querySelectorAll('.tablewrap tbody tr'), function (tr) {
+      var c = tr.cells; if (!c || c.length < 2) return;
+      var t = cellText(c[0]);
+      if (ID.test(t)) define(t, tr, cellText(c[1]), c[0]);
+    });
+    [].forEach.call(wrap.querySelectorAll('.decision'), function (d) {
+      var b = d.querySelector('.q > b'), q = d.querySelector('.q > span');
+      var t = b ? (b.textContent || '').trim() : '';
+      if (ID.test(t)) define(t, d, q ? q.textContent : '', b);
+    });
+    [].forEach.call(wrap.querySelectorAll('.notebox > h3, .blind > h3'), function (h) {
+      var m = (h.textContent || '').trim().match(/^([A-Z]{1,3}-\d+)\s*[·:]\s*([\s\S]*)$/);
+      if (m) define(m[1], h.parentNode, m[2], null);
+    });
+
+    /* the folded register */
+    var regs = [].filter.call(wrap.querySelectorAll('.group'), function (g) {
+      var h = g.querySelector('.group-head');
+      return h && /\b(decisions?|questions?|register)\b/i.test(h.textContent || '');
+    });
+    function setReg(on) {
+      regOpen = on;
+      regs.forEach(function (g) {
+        g.classList.toggle('open', on);
+        var b = g.querySelector('.reg-fold'); if (b) { b.setAttribute('aria-expanded', on ? 'true' : 'false'); b.lastChild.textContent = on ? 'Hide' : 'Show'; }
+      });
+    }
+    regs.forEach(function (g) {
+      g.classList.add('reg');
+      var h = g.querySelector('.group-head'), n = g.querySelectorAll('.decision, .notebox').length;
+      var open = [].filter.call(g.querySelectorAll('.decision'), function (d) { return !d.querySelector('.opt.chosen'); }).length;
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'reg-fold';
+      btn.innerHTML = '<span class="reg-count">' + n + ' entries' + (open ? ', ' + open + ' without a choice' : '') + '</span><span></span>';
+      btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); setReg(!regOpen); });
+      h.appendChild(btn);
+    });
+    setReg(regOpen);
+    function reveal(node) {
+      var g = node.closest && node.closest('.group.reg');
+      if (g && !regOpen) setReg(true);
+    }
+    house.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || a.classList.contains('pt-ref')) return;
+      var id = a.getAttribute('href').slice(1), t = id && document.getElementById(id);
+      if (t) reveal(t);
+    }, true);
+
+    /* point ids in running text become links to their definition */
+    var names = Object.keys(defs);
+    if (names.length) {
+      var re = /\b([A-Z]{1,3}-\d+)\b/g, nodes = [];
+      var walker = document.createTreeWalker(wrap, 4, null, false), nd;
+      while ((nd = walker.nextNode())) nodes.push(nd);
+      nodes.forEach(function (tn) {
+        var txt = tn.nodeValue; if (!txt || txt.indexOf('-') < 0) return;
+        var par = tn.parentNode; if (!par || !par.closest) return;
+        if (par.closest('a, button, textarea, input, select, .la-inline, .la-acts, .la-meta, .la-note, .la-cellnote, .th-pop, .reg-fold, pre, code, svg')) return;
+        re.lastIndex = 0; var m, last = 0, frag = null;
+        while ((m = re.exec(txt))) {
+          var d = defs[m[1]]; if (!d) continue;
+          if (d.skip && d.skip.contains(tn)) continue;
+          if (!frag) frag = document.createDocumentFragment();
+          if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+          var a = document.createElement('a');
+          a.className = 'la-ref pt-ref'; a.href = '#' + d.node.id; a.textContent = m[1];
+          if (d.title) a.setAttribute('data-tip', d.title);
+          frag.appendChild(a); last = m.index + m[1].length;
+        }
+        if (!frag) return;
+        if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+        par.replaceChild(frag, tn);
+      });
+      [].forEach.call(wrap.querySelectorAll('a.pt-ref'), function (a) {
+        a.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          var t = document.getElementById(a.getAttribute('href').slice(1)); if (!t) return;
+          reveal(t);
+          if (t.scrollIntoView) t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          t.classList.add('pt-flash'); setTimeout(function () { t.classList.remove('pt-flash'); }, 1800);
+        });
+      });
+    }
+
+    /* long cells: three lines, the rest on request */
+    [].forEach.call(wrap.querySelectorAll('.tablewrap table'), function (tb, ti) {
+      [].forEach.call(tb.tBodies[0] ? tb.tBodies[0].rows : [], function (tr, ri) {
+        [].forEach.call(tr.cells, function (td, ci) {
+          if (cellText(td).length < 180 || td.colSpan > 1) return;
+          var key = ti + ':' + ri + ':' + ci, box = document.createElement('div');
+          box.className = 'cell-clamp';
+          [].slice.call(td.childNodes).forEach(function (n) {
+            if (n.nodeType === 1 && /\bla-cell/.test(n.className || '')) return;
+            box.appendChild(n);
+          });
+          td.insertBefore(box, td.firstChild);
+          var more = document.createElement('button');
+          more.type = 'button'; more.className = 'cell-more';
+          function set(on) { box.classList.toggle('open', on); more.textContent = on ? 'less' : 'more'; more.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) cellOpen[key] = 1; else delete cellOpen[key]; }
+          more.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); set(!box.classList.contains('open')); });
+          box.parentNode.insertBefore(more, box.nextSibling);
+          set(!!cellOpen[key]);
+        });
+      });
+    });
+
+    if (!pageEdit) return;
+
+    /* a change rail the reader turns off by clicking it */
+    var read = readMarks();
+    function recount() {
+      var side = house.querySelector('.sidenav'); if (!side) return;
+      var total = 0;
+      [].forEach.call(side.querySelectorAll('.sn-group'), function (g) {
+        var n = 0;
+        [].forEach.call(g.querySelectorAll('.sn-item'), function (li) {
+          var a = li.querySelector('a'), sec = a && document.getElementById(a.getAttribute('href').slice(1));
+          var hot = !!(sec && sec.querySelector('.la-blk[data-touched="claude"]:not(.chg-read)'));
+          li.classList.toggle('hot', hot); if (hot) n++;
+        });
+        var c = g.querySelector('.sn-count');
+        if (c) { c.textContent = n; c.hidden = !n; }
+        total += n;
+      });
+      var hb = side.querySelector('[data-sn="hot"]'); if (hb) hb.textContent = 'Changed (' + total + ')';
+    }
+    [].forEach.call(wrap.querySelectorAll('.la-blk[data-touched="claude"]'), function (node) {
+      var id = node.getAttribute('data-block-id'), b = model.blocks[blockIndex(id)];
+      var rev = b && b.touched ? b.touched.rev : 0;
+      var rail = document.createElement('button');
+      rail.type = 'button'; rail.className = 'chg-rail';
+      function set(on) { node.classList.toggle('chg-read', on); rail.title = on ? 'Read. Click to mark as not read' : 'Changed in the last round. Click when read'; rail.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      rail.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var on = !node.classList.contains('chg-read');
+        if (on) read[id] = rev; else delete read[id];
+        try { localStorage.setItem(readKey(), JSON.stringify(read)); } catch (err) { /* private mode */ }
+        set(on); recount();
+      });
+      node.appendChild(rail);
+      set(read[id] === rev);
+    });
+    recount();
+
+    /* remove a row from the row itself */
+    [].forEach.call(wrap.querySelectorAll('.la-blk[data-type="table"]'), function (node) {
+      var tb = node.querySelector(':scope > .tablewrap > table'); if (!tb || !tb.tBodies[0]) return;
+      var b = model.blocks[blockIndex(node.getAttribute('data-block-id'))]; if (!b || b.type !== 'table') return;
+      [].forEach.call(tb.tBodies[0].rows, function (tr, ri) {
+        var td = tr.cells[tr.cells.length - 1]; if (!td) return;
+        var x = document.createElement('button');
+        x.type = 'button'; x.className = 'row-x'; x.textContent = '×';
+        x.title = 'Remove this row'; x.setAttribute('aria-label', 'Remove this row');
+        x.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          if ((b.rows || []).length <= ri) return;
+          var after = [(b.head || []).join('\t')].concat(b.rows.filter(function (_, i) { return i !== ri; }).map(function (r) { return r.join('\t'); })).join('\n');
+          if (b.cellNotes) {
+            var nn = {};
+            Object.keys(b.cellNotes).forEach(function (k) {
+              var m = k.match(/^r(\d+)c(\d+)$/);
+              if (!m) { nn[k] = b.cellNotes[k]; return; }
+              var r = Number(m[1]); if (r === ri) return;
+              nn[r > ri ? 'r' + (r - 1) + 'c' + m[2] : k] = b.cellNotes[k];
+            });
+            if (Object.keys(nn).length) b.cellNotes = nn; else delete b.cellNotes;
+          }
+          commitSource(b, after);
+          status('Row removed. Undo brings it back.');
+        });
+        td.appendChild(x);
+      });
+    });
+  }
   function changeSpans(b) {
     var t = b.touched;
     chgOwner = t ? t.by : null;
@@ -1310,12 +1515,14 @@
      hold the column alignment in their head. Here the cells are cells. The
      model and the journal are untouched: the grid serialises back to exactly
      the same tab-separated string the textarea produced. */
+  var gridHint = null;
   function renderGridEditor(b) {
     var wrap = el('div', 'la-grid-edit');
+    var hint = gridHint && gridHint.id === b.id ? gridHint : null; gridHint = null;
     var head = (b.head || []).slice();
     var rows = (b.rows || []).map(function (r) { return r.slice(); });
     if (!head.length) head = ['Column'];
-    var focusCell = null;
+    var focusCell = hint && hint.r >= 0 ? { r: hint.r, c: hint.c } : null;
     /* Cell notes are anchored by position, so removing a row or a column has to
        move them too, or a note ends up pointing at somebody else's cell. They
        are edited in the read view, never here: this editor is for values. */
@@ -1406,6 +1613,12 @@
     function build() {
       normalise();
       var w = el('div', 'la-tablewrap'), t = el('table', 'la-grid');
+      if (hint && hint.widths.length === head.length) {
+        var total = hint.widths.reduce(function (x, y) { return x + y; }, 0) || 1, cg = el('colgroup');
+        hint.widths.forEach(function (wd) { var col = el('col'); col.style.width = (wd / total * 100).toFixed(3) + '%'; cg.appendChild(col); });
+        var gc = el('col'); gc.style.width = '26px'; cg.appendChild(gc);
+        t.appendChild(cg); t.classList.add('la-grid-kept');
+      }
 
       var thead = el('thead'), htr = el('tr');
       head.forEach(function (c, ci) {
@@ -1439,7 +1652,14 @@
           td.appendChild(inp);
           noteInto(td, 'r' + ri + 'c' + ci);
           if (focusCell && focusCell.r === ri && focusCell.c === ci) {
-            setTimeout(function () { inp.focus(); }, 0);
+            setTimeout(function () {
+              try { inp.focus({ preventScroll: true }); } catch (e1) { inp.focus(); }
+              if (hint && hint.top != null && inp.getBoundingClientRect && typeof window.scrollBy === 'function') {
+                var dy = inp.getBoundingClientRect().top - hint.top;
+                if (Math.abs(dy) > 2) { try { window.scrollBy(0, dy); } catch (e2) { /* unsupported */ } }
+                hint.top = null;
+              }
+            }, 0);
           }
           tr.appendChild(td);
         });
@@ -3130,6 +3350,52 @@
     return '<section id="' + esc(tabId + '-' + sec.id) + '">' + (sec.bid ? '<span id="' + esc(sec.bid) + '"></span>' : '') + head + dkBody(sec).join('\n') + '</section>';
   }
   function knownTemplates() { return Object.keys(TEMPLATES); }
+  /* The side navigation of a desk-research page: every group (level 2) with
+     its sections (level 3) under it, the label as the title and the claim as
+     the subtitle. It is built from the same split as the page, so it can never
+     list a section the page does not show. Two things make it more than a
+     table of contents. A section Claude changed in the last round carries the
+     change colour, and its group counts them, so a returning reader goes
+     straight to what moved. A section holding a decision shows the decision's
+     id, so the calls to make can be found without reading for them. Folding
+     follows the reader: the group being read opens, the others close, and a
+     group the reader opened by hand stays open. */
+  function dkSideNav(tabs) {
+    var last = latestClaudeRev(), totalChanged = 0, totalSecs = 0;
+    var groups = tabs.map(function (t, ti) {
+      var secs = t.sections.filter(function (s) { return (s.eyebrow || s.claim) && !(s.internal && !pageEdit); });
+      var changed = 0;
+      var items = secs.map(function (s) {
+        var blocks = (s.block ? [s.block] : []).concat(s.blocks);
+        var hot = last > 0 && blocks.some(function (b) { return b.touched && b.touched.by === 'claude' && b.touched.rev >= last; });
+        if (hot) changed++;
+        var dec = blocks.filter(function (b) { return b.type === 'callout' && b.variant === 'decision'; })
+          .map(function (b) { var m = String(b.title || '').match(/^\s*([A-Z]{1,3}-\d+)/); return m ? m[1] : 'Decision'; });
+        totalSecs++;
+        return '<li class="sn-item' + (hot ? ' hot' : '') + '" data-sn-text="' + esc(((s.eyebrow || '') + ' ' + (s.claim || '')).toLowerCase()) + '">'
+          + '<a href="#' + esc(t.id + '-' + s.id) + '">'
+          + (s.eyebrow ? '<span class="sn-title">' + esc(s.eyebrow) + '</span>' : '')
+          + (s.claim ? '<span class="sn-sub">' + esc(s.claim) + '</span>' : '')
+          + (dec.length ? '<span class="sn-tags">' + dec.map(function (d) { return '<i>' + esc(d) + '</i>'; }).join('') + '</span>' : '')
+          + '</a></li>';
+      }).join('');
+      totalChanged += changed;
+      var first = t.sections[0];
+      return '<li class="sn-group" data-sn-group="' + esc(t.id) + '">'
+        + '<div class="sn-ghead"><button type="button" class="sn-fold" aria-expanded="false" aria-label="Show or hide the sections of ' + esc(t.label) + '"><span class="sn-caret"></span></button>'
+        + '<a class="sn-glabel" href="#' + esc(first ? t.id + '-' + first.id : t.id) + '"><span class="sn-num">' + (ti + 1) + '</span><span>' + esc(t.label.replace(/^\s*\d+\s*·\s*/, '')) + '</span></a>'
+        + (changed ? '<span class="sn-count" title="Sections changed in the last round">' + changed + '</span>' : '')
+        + '</div><i class="sn-prog"></i>'
+        + (items ? '<ul class="sn-list">' + items + '</ul>' : '') + '</li>';
+    }).join('');
+    return '<aside class="sidenav" aria-label="Contents">'
+      + '<div class="sn-top"><span class="eyebrow">Contents</span><span class="sn-meta">' + tabs.length + ' parts · ' + totalSecs + ' sections</span>'
+      + '<button type="button" class="sn-close" aria-label="Close contents">×</button></div>'
+      + '<div class="sn-tools"><input type="search" class="sn-filter" placeholder="Filter sections" aria-label="Filter sections">'
+      + '<div class="sn-btns"><button type="button" data-sn="open">Expand all</button><button type="button" data-sn="close">Collapse all</button>'
+      + (totalChanged ? '<button type="button" data-sn="hot" aria-pressed="false">Changed (' + totalChanged + ')</button>' : '') + '</div></div>'
+      + '<ul class="sn-groups">' + groups + '</ul></aside>';
+  }
   function readHtmlDesk() {
     var split = rSplit(model.blocks), tabs = split.tabs, hero = split.hero;
     var date = (model.updated || '').split('·').pop().trim() || prettyDate();
@@ -3153,12 +3419,12 @@
     rest.forEach(function (b) { h += dkBlock(b, ''); });
     h += '</header>';
     var nav = tabs.map(function (t) { var first = t.sections[0]; return '<a href="#' + esc(first ? t.id + '-' + first.id : t.id) + '">' + esc(t.label) + '</a>'; }).join('');
-    var top = '<div class="topbar"><div class="wrap"><div class="brand"><span class="dot"></span>Verbolia <span class="sep">/</span> <span class="doc">' + esc(model.component || 'Document') + '</span></div><nav class="sections">' + nav + '</nav></div></div>';
+    var top = '<div class="topbar"><div class="wrap"><button type="button" class="sn-open" aria-label="Open contents">☰</button><div class="brand"><span class="dot"></span>Verbolia <span class="sep">/</span> <span class="doc">' + esc(model.component || 'Document') + '</span></div><nav class="sections">' + nav + '</nav></div></div>';
     var body = tabs.map(function (t) {
       return '<div class="group" id="' + esc(t.id) + '">' + wrapBlk(t.block, '<div class="group-head"><span id="' + esc(t.bid) + '"></span>' + rText(t.block, t.label) + '</div>')
         + t.sections.map(function (s) { return dkSection(s, t.id); }).join('\n') + '</div>';
     }).join('\n');
-    return top + '<div class="wrap">' + h + body + '</div>';
+    return top + dkSideNav(tabs) + '<div class="wrap">' + h + body + '</div>';
   }
   /* ---------------------------------------------------------- brief ----
      A third read-mode layout, selected by `template: "brief"`: the house look
@@ -3311,6 +3577,20 @@
           if (e.target.closest('.la-blk') !== node) return;
           var sel = window.getSelection && window.getSelection();
           if (sel && String(sel).trim().length) return;
+          gridHint = null;
+          if (b.type === 'table') {
+            /* The grid opens with the columns the reader was looking at and
+               with the clicked cell where the pointer is. Equal columns and a
+               jump to the top of the table made them search for their place
+               (Mina, 16 December 2026). */
+            var cellAt = e.target.closest('td, th'), tbl = cellAt && cellAt.closest('table');
+            if (tbl && tbl.rows.length) {
+              var ref = tbl.tHead && tbl.tHead.rows[0] ? tbl.tHead.rows[0] : tbl.rows[0];
+              var tr0 = cellAt.parentNode, inBody = tr0.parentNode && tr0.parentNode.tagName === 'TBODY';
+              gridHint = { id: b.id, widths: [].map.call(ref.cells, function (c) { return c.getBoundingClientRect().width; }),
+                r: inBody ? [].indexOf.call(tr0.parentNode.rows, tr0) : -1, c: cellAt.cellIndex, top: cellAt.getBoundingClientRect().top };
+            }
+          }
           editing = b.id; tagging = null; tagQuote = null; render();
         });
       }
@@ -3342,6 +3622,7 @@
     root.appendChild(house);
     if (pageEdit) dressBlocks(house);
     wireRead(house);
+    if (/\bdesk\b/.test(house.className)) dkEnhance(house);
     var pill = document.getElementById('la-modepill'); if (pill) pill.remove();
     if (!readOnly) renderBar();
     else { var bar = document.getElementById('la-bar'); if (bar) bar.remove(); }
@@ -3433,9 +3714,94 @@
     function schedule() { if (!ticking) { ticking = true; requestAnimationFrame(spy); } }
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
+    wireSideNav(house);
     /* the tab that was open stays open across a re-render */
     if (activeTab && panels.some(function (p) { return p.id === activeTab; })) select(activeTab, false);
     else if (!goTo(location.hash, false) && panels.length) select(panels[0].id, false);
+  }
+
+  /* Folding, filtering and the reading position for the side navigation. The
+     reader's own unfolds are kept across re-renders in `sideOpen`; everything
+     else follows the scroll. */
+  var sideOpen = {}, sideHot = false;
+  function wireSideNav(house) {
+    var side = house.querySelector('.sidenav'); if (!side) return;
+    house.classList.add('has-side');
+    var groups = [].slice.call(side.querySelectorAll('.sn-group'));
+    var filter = side.querySelector('.sn-filter'), current = null;
+    function setOpen(g, on) {
+      g.classList.toggle('open', on);
+      var b = g.querySelector('.sn-fold'); if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+    function refold() {
+      var q = (filter.value || '').trim().toLowerCase();
+      groups.forEach(function (g) {
+        var id = g.getAttribute('data-sn-group'), shown = 0;
+        [].forEach.call(g.querySelectorAll('.sn-item'), function (li) {
+          var ok = (!q || li.getAttribute('data-sn-text').indexOf(q) !== -1) && (!sideHot || li.classList.contains('hot'));
+          li.hidden = !ok; if (ok) shown++;
+        });
+        g.hidden = (q || sideHot) && !shown;
+        setOpen(g, !!(q || sideHot || sideOpen[id] || id === current));
+      });
+    }
+    function place() {
+      var bar = house.querySelector('.topbar');
+      side.style.setProperty('--sn-top', (bar ? bar.offsetHeight : 0) + 'px');
+    }
+    groups.forEach(function (g) {
+      var id = g.getAttribute('data-sn-group');
+      g.querySelector('.sn-fold').addEventListener('click', function () {
+        var on = !g.classList.contains('open');
+        sideOpen[id] = on; setOpen(g, on);
+      });
+    });
+    filter.addEventListener('input', refold);
+    [].forEach.call(side.querySelectorAll('[data-sn]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-sn');
+        if (k === 'hot') { sideHot = !sideHot; b.setAttribute('aria-pressed', sideHot ? 'true' : 'false'); }
+        else groups.forEach(function (g) { sideOpen[g.getAttribute('data-sn-group')] = k === 'open'; });
+        refold();
+      });
+    });
+    var hotBtn = side.querySelector('[data-sn="hot"]'); if (hotBtn) hotBtn.setAttribute('aria-pressed', sideHot ? 'true' : 'false');
+    var opener = house.querySelector('.sn-open');
+    function drawer(on) { house.classList.toggle('sn-drawer', on); }
+    if (opener) opener.addEventListener('click', function () { drawer(!house.classList.contains('sn-drawer')); });
+    side.querySelector('.sn-close').addEventListener('click', function () { drawer(false); });
+    side.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a[href^="#"]')) drawer(false); });
+    /* the reading position: the section in view is marked, the ones above it
+       are marked as passed, and the group in view opens */
+    var links = [].slice.call(side.querySelectorAll('.sn-item a'));
+    var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+    var tick = false;
+    function spySide() {
+      tick = false;
+      var bar = house.querySelector('.topbar'), y = window.pageYOffset + (bar ? bar.offsetHeight : 0) + 24, active = -1;
+      targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top + window.pageYOffset <= y) active = i; });
+      links.forEach(function (a, i) { a.classList.toggle('active', i === active); a.classList.toggle('passed', i < active); });
+      var g = active >= 0 ? links[active].closest('.sn-group') : groups[0];
+      var id = g ? g.getAttribute('data-sn-group') : null;
+      groups.forEach(function (x) {
+        var items = [].slice.call(x.querySelectorAll('.sn-item a')), n = items.length || 1;
+        var done = items.filter(function (a) { return a.classList.contains('passed') || a.classList.contains('active'); }).length;
+        x.querySelector('.sn-prog').style.setProperty('--p', (done / n).toFixed(3));
+        x.classList.toggle('current', x === g);
+      });
+      if (id !== current) {
+        current = id; refold();
+        var on = active >= 0 ? links[active] : null;
+        if (on && side.scrollHeight > side.clientHeight) {
+          var r = on.getBoundingClientRect(), sr = side.getBoundingClientRect();
+          if (r.top < sr.top || r.bottom > sr.bottom) side.scrollTop += r.top - sr.top - sr.height / 3;
+        }
+      }
+    }
+    function later() { if (!tick) { tick = true; requestAnimationFrame(spySide); } }
+    window.addEventListener('scroll', later, { passive: true });
+    window.addEventListener('resize', function () { place(); later(); });
+    place(); refold(); spySide();
   }
 
   /* ---------------------------------------------------------------- export */
@@ -4046,7 +4412,13 @@
         /* The files form leaves this view running: clear the round by hand. */
         pending = [];
         try { sessionStorage.removeItem('la-stash:' + model.docId); } catch (e2) {}
-        render();
+        /* A save lands seconds after the edit that caused it. By then the
+           reader may be typing the next note, and a redraw threw that box
+           away (Mina, 16 December 2026). The page is redrawn by whatever they
+           do next, so nothing is lost by waiting. */
+        var ae = document.activeElement;
+        var typing = ae && /^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName) && !(ae.closest && ae.closest('.sidenav'));
+        if (!typing && !editing) render();
         status('Saved · rev ' + model.rev);
         return;
       }

@@ -1035,3 +1035,7 @@ body.la-placing { cursor: copy; }
 .house:not(.desk) .pill.no { background: color-mix(in srgb, var(--red) 14%, var(--surface)); color: var(--red-text); }
 .house:not(.desk) .pill.tier { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 .house:not(.desk) td .pill + .pill { margin-left: 2px; }
+
+/* A grid opened from the page keeps the columns the reader was looking at. */
+table.la-grid.la-grid-kept { table-layout: fixed; width: 100%; }
+.house.desk table.la-grid textarea.la-cellarea, .house.desk table.la-grid input { font-size: inherit; line-height: inherit; }
