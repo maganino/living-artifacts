@@ -395,18 +395,54 @@
     runs.forEach(function (r) { var q = r.join('').trim(); if (q.length >= 3 || /\d/.test(q)) out.push(q); });
     return out;
   }
+  /* Which old row each new row came from. from[new] is the old index, -2 for
+     a row carried over unchanged, -1 for a new row; to[old] is where an old
+     row went. */
+  function rowMap(oldRows, newRows) {
+    var used = {}, from = [], to = {}, key = function (r) { return (r || []).join('\t'); };
+    newRows.forEach(function (r, ri) {
+      for (var i = 0; i < oldRows.length; i++) if (!used[i] && key(oldRows[i]) === key(r)) { used[i] = 1; to[i] = ri; from[ri] = -2; return; }
+      from[ri] = null;
+    });
+    newRows.forEach(function (r, ri) {
+      if (from[ri] !== null) return;
+      for (var i = 0; i < oldRows.length; i++) if (!used[i] && String((oldRows[i] || [])[0]) === String(r[0]) && String(r[0]).trim()) { used[i] = 1; to[i] = ri; from[ri] = i; return; }
+    });
+    var same = oldRows.length === newRows.length;
+    newRows.forEach(function (r, ri) {
+      if (from[ri] !== null) return;
+      if (same && !used[ri]) { used[ri] = 1; to[ri] = ri; from[ri] = ri; } else from[ri] = -1;
+    });
+    return { from: from, to: to };
+  }
   function viewerSpans(b, before, after, wasTable) {
     if (b.type === 'table' && wasTable) {
       var spans = [];
       (b.head || []).forEach(function (h, ci) {
         wordRuns((wasTable.head || [])[ci], h).forEach(function (q) { spans.push({ cell: 'h' + ci, quote: q }); });
       });
+      /* Rows are matched by content, not by position: a row that was there
+         before, wherever it sat, is unchanged, and a row with the same first
+         cell is that row edited. By position, removing one row marked every
+         row under it as changed (Mina, 16 December 2026). */
+      var map = rowMap(wasTable.rows || [], b.rows || []);
       (b.rows || []).forEach(function (r, ri) {
+        var from = map.from[ri];
+        if (from === -2) return;
         r.forEach(function (c, ci) {
-          var old = (wasTable.rows[ri] || [])[ci];
+          var old = from >= 0 ? (wasTable.rows[from] || [])[ci] : '';
           wordRuns(old, c).forEach(function (q) { spans.push({ cell: 'r' + ri + 'c' + ci, quote: q }); });
         });
       });
+      /* marks already on the table follow their rows */
+      if (b.touched && b.touched.spans) {
+        b.touched.spans = b.touched.spans.map(function (sp) {
+          var m = sp && sp.cell && String(sp.cell).match(/^r(\d+)c(\d+)$/);
+          if (!m) return sp;
+          var to = map.to[Number(m[1])];
+          return to == null ? null : { cell: 'r' + to + 'c' + m[2], quote: sp.quote };
+        }).filter(Boolean);
+      }
       return spans;
     }
     return wordRuns(before, after);
