@@ -313,6 +313,12 @@
           more.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); set(!box.classList.contains('open')); });
           box.parentNode.insertBefore(more, box.nextSibling);
           set(!!cellOpen[key]);
+          /* The control only exists where three lines really cut something.
+             A cell that fits is left as it was (Mina, 16 December 2026). */
+          setTimeout(function () {
+            if (box.classList.contains('open') || !box.clientHeight) return;
+            if (box.scrollHeight <= box.clientHeight + 2) { more.hidden = true; box.classList.add('open'); }
+          }, 0);
         });
       });
     });
