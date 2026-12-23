@@ -14,6 +14,12 @@
  *                                   runtime.js and style.css from the
  *                                   design-system artifact.
  *   ds      [outdir]                the design-system artifact's files.
+ *
+ * `build` and `shell` take `--brand <brand.json>`: a file holding
+ * `{ "name": "...", "wordmark": "<svg ...>" }`, put into the BUILT model as
+ * `model.brand`. The runtime draws no company name and no logo of its own, so
+ * without it the page carries neither. The source .doc.json is never written.
+ *
  *   export  <doc.json> [--tags a,b] [out.html]
  *                                   the FINAL shareable copy: only the blocks
  *                                   carrying those labels (all of them if none
@@ -273,17 +279,10 @@ export function vendorBrand(repo) {
   writeFileSync(join(out, 'tokens.css'),
     stamp('Verbolia design tokens.', 'claude-design/tokens.css') + tokens);
 
-  /* The wordmark goes straight into the runtime as a data URI, because the
-     runtime is one file and a document carries it inlined. An SVG data URI is
-     utf8, not base64: it stays readable and it is a tenth of the size the
-     exported PNG was (41 KB of base64 for a 1415x180 raster). */
-  const uri = (svg) => 'data:image/svg+xml,' + encodeURIComponent(
-    svg.trim().replace(/\s*\n\s*/g, ' ')).replace(/'/g, '%27');
-  const logos = {};
-  for (const [key, name] of [['DK_LOGO', 'verbolia-wordmark-color'],
-                             ['DK_LOGO_WHITE', 'verbolia-wordmark-color-white']]) {
-    logos[key] = uri(readFileSync(join(bundle, 'logos/svg', name + '.svg'), 'utf8'));
-  }
+  /* The wordmark is NOT vendored. It and the company's name belong to a
+     document (`model.brand`, from `--brand <brand.json>`), so the runtime
+     renders no company by default. Until 23 December 2026 this command wrote
+     two wordmark constants into la-runtime.js. */
   /* The whole icon set is vendored for the reference page, but only the icons
      the runtime actually draws go INTO the runtime: it is inlined into every
      document, and 24 KB of icons nobody uses is paid for on every save. Adding
@@ -306,19 +305,11 @@ export function vendorBrand(repo) {
 
   const rtPath = join(REPO, 'runtime/la-runtime.js');
   let rt = readFileSync(rtPath, 'utf8');
-  let patched = 0;
-  for (const [key, value] of Object.entries(logos)) {
-    const re = new RegExp(`(var ${key} = ')[^']*(')`);
-    if (re.test(rt)) { rt = rt.replace(re, `$1${value}$2`); patched++; }
-  }
-  if (patched !== 2) {
-    throw new Error(`expected to patch DK_LOGO and DK_LOGO_WHITE in la-runtime.js, patched ${patched}`);
-  }
   const iconRe = /(var ICONS = )\{[\s\S]*?\};/;
   if (!iconRe.test(rt)) throw new Error('cannot find the ICONS map in la-runtime.js');
   rt = rt.replace(iconRe, `$1${JSON.stringify(used, null, 1)};`);
   writeFileSync(rtPath, rt);
-  return { version, out, logos: patched, icons: Object.keys(all).length, inRuntime: RUNTIME_ICONS };
+  return { version, out, icons: Object.keys(all).length, inRuntime: RUNTIME_ICONS };
 }
 
 /* The read-mode layouts, read out of the runtime's own TEMPLATES registry so
@@ -507,8 +498,38 @@ export async function exportStatic(model, tags) {
   return { html, kept };
 }
 
+/* --- the document's brand --------------------------------------------------
+ * `--brand <brand.json>` puts the company's name and wordmark into the model
+ * being built. Only those two fields are read, so a brand file can carry
+ * whatever else its owner keeps there. A brand the model already carries (a
+ * model pulled down from a page built with one) is replaced by the file's. */
+export function readBrand(path) {
+  let raw;
+  try { raw = JSON.parse(readFileSync(path, 'utf8')); }
+  catch (e) { throw new Error(`cannot read the brand file ${path}: ${e.message}`); }
+  const brand = {};
+  if (raw.name != null) brand.name = String(raw.name);
+  if (raw.wordmark != null) {
+    if (!/^\s*<svg[\s>]/i.test(String(raw.wordmark)))
+      throw new Error(`${path}: "wordmark" must be the markup of one SVG, starting with <svg`);
+    brand.wordmark = String(raw.wordmark).trim();
+  }
+  if (!brand.name && !brand.wordmark) throw new Error(`${path} has neither "name" nor "wordmark"`);
+  return brand;
+}
+
 /* --- cli ----------------------------------------------------------------- */
-const [cmd, input, output] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+/* taken out before the positional arguments are read, wherever it was typed */
+const brandAt = argv.indexOf('--brand');
+const brandPath = brandAt === -1 ? null : argv.splice(brandAt, 2)[1];
+const withBrand = (model) => {
+  if (brandAt === -1) return model;
+  if (!brandPath) throw new Error('--brand needs the path of a brand.json');
+  model.brand = readBrand(brandPath);
+  return model;
+};
+const [cmd, input, output] = argv;
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (cmd === 'build') {
     const model = JSON.parse(readFileSync(input, 'utf8'));
@@ -520,7 +541,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const out = output ?? join(REPO, 'dist', basename(input).replace(/\.(doc\.)?json$/, '') + '.html');
     mkdirSync(dirname(out), { recursive: true });
     let body;
-    try { body = buildBody(model); }
+    try { body = buildBody(withBrand(model)); }
     catch (e) { console.error(e.message); process.exit(1); }
     writeFileSync(out, body);
     console.log(`${out}  (${(body.length / 1024).toFixed(1)} KB, ${model.blocks.length} blocks, rev ${model.rev ?? 0})`);
@@ -529,7 +550,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const errs = validate(model);
     if (errs.length) { console.error('invalid document model:\n  - ' + errs.join('\n  - ')); process.exit(1); }
     const dir = output ?? join(REPO, 'dist', basename(input).replace(/\.(doc\.)?json$/, ''));
-    try { writeShell(model, dir); }
+    try { writeShell(withBrand(model), dir); }
     catch (e) { console.error(e.message); process.exit(1); }
     console.log(`${dir}/  index.html + model.js (${(modelJs(model).length / 1024).toFixed(1)} KB, ${model.blocks.length} blocks, rev ${model.rev ?? 0}) + runtime.js + style.css`);
   } else if (cmd === 'new') {
@@ -561,7 +582,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const { version, out } = vendored;
     console.log(`${out}/  tokens.css  (design-system v${version}, from ${repo})`
       + `\n  runtime/brand/icons.json  ${vendored.icons} icons`
-      + `\n  la-runtime.js  wordmark + ${vendored.inRuntime.length} chrome icon(s): ${vendored.inRuntime.join(', ')}`);
+      + `\n  la-runtime.js  ${vendored.inRuntime.length} chrome icon(s): ${vendored.inRuntime.join(', ')}`);
   } else if (cmd === 'ds') {
     const dir = input ?? join(REPO, 'dist', 'design-system');
     writeDesignSystem(dir);
@@ -590,7 +611,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(out, JSON.stringify(model, null, 2) + '\n');
     console.log(`${out}  (rev ${model.rev}, ${model.blocks.length} blocks, ${(model.journal ?? []).length} journal entries)`);
   } else {
-    console.error('usage: build.mjs build <doc.json> [out.html]'
+    console.error('usage: build.mjs build <doc.json> [out.html] [--brand <brand.json>]'
+      + ' | shell <doc.json> [outdir] [--brand <brand.json>]'
       + ' | export <doc.json> [--tags a,b] [out.html]'
       + ' | extract <page.html> [out.json]');
     process.exit(1);

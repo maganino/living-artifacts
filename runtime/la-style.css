@@ -79,6 +79,11 @@ a { color: var(--teal); text-underline-offset: 2px; }
 [id] { scroll-margin-top: 24px; }
 
 .la-shell { max-width: 860px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px) 140px; }
+/* The research layout is a full page with its own column and a fixed side
+   navigation. In a single-file document it sat inside this 860px column, so
+   at 1440px its text had 436px and every table of six columns scrolled
+   sideways. The shared-runtime form has no shell and never had the problem. */
+.la-shell:has(> #la-root > .house.desk) { max-width: none; padding-left: 0; padding-right: 0; }
 
 /* ---------- header ---------- */
 .la-head { padding: clamp(32px, 5vw, 56px) 0 22px; border-bottom: 1px solid var(--line); }

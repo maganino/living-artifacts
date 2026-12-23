@@ -188,7 +188,10 @@
          decision that defines it, with its title on hover;
        - a part named Decisions, Questions or Register opens folded;
        - a change rail is clickable: read once, it fades, and the side
-         navigation stops counting it;
+         navigation stops counting it. It carries what changed on hover
+         (`touched.what`), and a reader of a marked copy (`publicMarks`) gets
+         the same rail. A block the reader changed gets a bar in their own
+         colour, which says so on hover and has nothing to click;
        - a table row can be removed from the row itself.
      Fold, expand and read state belong to the reader's screen, never to the
      document. */
@@ -294,7 +297,21 @@
       });
     }
 
-    if (!pageEdit) return;
+    /* The rails belong to the writer's page and to a copy published with its
+       marks on. An ordinary reader's page carries no working state at all. */
+    if (!pageEdit && !model.publicMarks) return;
+
+    /* A writer's blocks are already wrapped and addressable. In a marked copy
+       only a changed block has a wrapper, the one the changelog links to. */
+    var touchedNodes = [];
+    if (pageEdit) touchedNodes = [].slice.call(wrap.querySelectorAll('.la-blk[data-touched]'));
+    else [].forEach.call(wrap.querySelectorAll('[id^="chg-"]'), function (node) {
+      var tb = getBlock(node.id.slice(4)); if (!tb || !tb.touched) return;
+      node.setAttribute('data-block-id', tb.id);
+      node.setAttribute('data-touched', tb.touched.by === 'claude' ? 'claude' : 'viewer');
+      node.classList.add('chg-blk');
+      touchedNodes.push(node);
+    });
 
     /* a change rail the reader turns off by clicking it */
     var read = readMarks();
@@ -305,7 +322,7 @@
         var n = 0;
         [].forEach.call(g.querySelectorAll('.sn-item'), function (li) {
           var a = li.querySelector('a'), sec = a && document.getElementById(a.getAttribute('href').slice(1));
-          var hot = !!(sec && sec.querySelector('.la-blk[data-touched="claude"]:not(.chg-read)'));
+          var hot = !!(sec && sec.querySelector('[data-touched="claude"]:not(.chg-read)'));
           li.classList.toggle('hot', hot); if (hot) n++;
         });
         var c = g.querySelector('.sn-count');
@@ -314,12 +331,29 @@
       });
       var hb = side.querySelector('[data-sn="hot"]'); if (hb) hb.textContent = 'Changed (' + total + ')';
     }
-    [].forEach.call(wrap.querySelectorAll('.la-blk[data-touched="claude"]'), function (node) {
+    touchedNodes.forEach(function (node) {
       var id = node.getAttribute('data-block-id'), b = model.blocks[blockIndex(id)];
+      if (node.getAttribute('data-touched') !== 'claude') {
+        /* The reader's own change: a bar to find it by, in their colour. It is
+           not a button, because there is nothing to mark as read in one's own
+           edit. Only a writer is "you"; a marked copy is read by others. */
+        var mine = document.createElement('span');
+        mine.className = 'chg-rail mine';
+        mine.title = (b && b.touched && b.touched.moved ? 'Moved' : 'Edited') + (pageEdit ? ' by you' : '') + ' since the last round';
+        mine.setAttribute('role', 'img'); mine.setAttribute('aria-label', mine.title);
+        node.appendChild(mine);
+        return;
+      }
       var rev = b && b.touched ? b.touched.rev : 0;
+      /* one short sentence from Claude on what changed here, when it left one */
+      var what = b && b.touched && b.touched.what ? String(b.touched.what) : '';
       var rail = document.createElement('button');
       rail.type = 'button'; rail.className = 'chg-rail';
-      function set(on) { node.classList.toggle('chg-read', on); rail.title = on ? 'Read. Click to mark as not read' : 'Changed in the last round. Click when read'; rail.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      function set(on) {
+        node.classList.toggle('chg-read', on);
+        rail.title = (what ? what + '\n' : on ? '' : 'Changed in the last round. ') + (on ? 'Read. Click to mark as not read' : 'Click when read');
+        rail.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
       rail.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         var on = !node.classList.contains('chg-read');
@@ -331,6 +365,9 @@
       set(read[id] === rev);
     });
     recount();
+
+    /* everything below changes the document, so it is the writer's alone */
+    if (!pageEdit) return;
 
     /* remove a row from the row itself */
     [].forEach.call(wrap.querySelectorAll('.la-blk[data-type="table"]'), function (node) {
@@ -759,6 +796,7 @@
   /* ------------------------------------------------------------------- ops */
   /* `baseline` is the model as of the PREVIOUS recorded op, so at the moment
      record() runs it is exactly the pre-mutation state this op should undo to. */
+  /* Returns true when the op left the reader's mark on its block. */
   function record(op) {
     if (baseline && !(inGroup && groupPushed)) {
       undoStack.push({ model: baseline, pendingLen: pending.length, label: op.op });
@@ -767,13 +805,63 @@
       redoStack.length = 0;
     }
     pending.push(op);
+    var marked = false;
     if (op.block) {
       var b = getBlock(op.block);
-      if (b) b.touched = { rev: model.rev + 1, by: 'viewer' };
+      if (b) {
+        var was = b.touched;
+        b.touched = { rev: model.rev + 1, by: 'viewer' };
+        /* A move changes where a block sits and nothing inside it, so the
+           block alone cannot say it happened. The mark remembers. */
+        if (op.op === 'move' || (was && was.by === 'viewer' && was.moved)) b.touched.moved = true;
+        marked = !settleMark(b);
+      }
     }
     baseline = clone(model);
     scheduleSave();
     renderBar();
+    return marked;
+  }
+
+  /* The reader's mark means "this block is not what the page held when it was
+     loaded". Until 23 December 2026 every op set it and only an undo took it
+     back, so a reader who typed their change away by hand, or removed the tag
+     they had just added, kept an amber mark on a block that was word for word
+     what it had been (Mina: "when i do edit then undo it, the update marking
+     stays"). So each block is remembered as it was loaded, and a block that is
+     back to that carries what it carried then: nothing, an older mark of the
+     reader's, or Claude's mark, which the reader's edit had replaced and which
+     is never dropped here. A block added since has nothing to go back to. */
+  var loaded = {};
+  /* Everything but who touched it last. Keys sorted and empty fields left
+     out, because an edit rebuilds a block's fields in its own order and
+     removing the only tag leaves `[]` where there may have been nothing. */
+  function canon(v, top) {
+    if (!v || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map(function (x) { return canon(x); });
+    var o = {};
+    Object.keys(v).sort().forEach(function (k) {
+      if (top && (k === 'touched' || k === 'author')) return;
+      var x = v[k];
+      if (x == null || (typeof x === 'object' && !Object.keys(x).length)) return;
+      o[k] = canon(x);
+    });
+    return o;
+  }
+  function blockSig(b) { return JSON.stringify(canon(b, true)); }
+  function rememberLoaded() {
+    loaded = {};
+    model.blocks.forEach(function (b) {
+      loaded[b.id] = { sig: blockSig(b), touched: b.touched ? clone(b.touched) : null, author: b.author };
+    });
+  }
+  function settleMark(b) {
+    var was = loaded[b.id], t = b.touched;
+    if (!was || !t || t.by !== 'viewer' || t.moved) return false;
+    if (blockSig(b) !== was.sig) return false;
+    if (was.touched) b.touched = clone(was.touched); else delete b.touched;
+    if (was.author != null) b.author = was.author; else delete b.author;
+    return true;
   }
 
   /* Several ops from one gesture (tagging four blocks at once) undo together. */
@@ -793,6 +881,8 @@
     model = entry.model;
     model.rev = keep.rev; model.updated = keep.updated;
     model.journal = keep.journal; model.url = keep.url; model.docId = keep.docId;
+    /* an undo or a redo can land a block back on what was loaded as well */
+    model.blocks.forEach(settleMark);
     baseline = clone(model);
     /* If the op being reversed has not been saved yet, drop it rather than
        recording a reversal — the journal should not carry both. */
@@ -1360,9 +1450,14 @@
       var wasTable = b.type === 'table' ? { head: (b.head || []).slice(), rows: (b.rows || []).map(function (r) { return r.slice(); }) } : null;
       applySource(b, after);
       b.author = 'viewer';
-      record({ op: 'edit', block: b.id, before: clip(before, 1500), after: clip(after, 1500) });
+      var marked = record({ op: 'edit', block: b.id, before: clip(before, 1500), after: clip(after, 1500) });
       var vs = viewerSpans(b, before, after, wasTable);
-      if (vs.length && b.touched) b.touched.spans = vs;
+      if (marked && vs.length && b.touched) {
+        b.touched.spans = vs;
+        /* record() took its snapshot before the words were known, and an undo
+           of a later op came back to this block with its words unmarked */
+        baseline = clone(model);
+      }
     }
     if (overflow) {
       var at = blockIndex(b.id) + 1;
@@ -3085,9 +3180,34 @@
      as title, an "**Options:** (a) … (b) …" paragraph, a "**Recommendation:**
      (a) …" paragraph. Everything degrades to plain text when the reader edits
      it into another shape. */
-  /* The wordmark. Both constants are REWRITTEN by `build.mjs brand` from the
-     design system's own logos/svg — do not edit them by hand. Black for a
-     light page, white for a dark one, so no filter has to fake it. */
+  /* Whose document this is. The company's name and its wordmark are the
+     DOCUMENT's, not the runtime's: `model.brand = { name, wordmark }`, both
+     optional, put there by `build.mjs --brand <brand.json>`. Until 23 December
+     2026 the Verbolia wordmark and name were constants in this file, so every
+     page this runtime drew was Verbolia's whoever it was for. With no brand a
+     page shows no logo and no company name, and the top bar names the
+     document alone. The colours, the type and the icons are still the theme.
+     The wordmark is one inline SVG. Its shapes with no fill of their own take
+     the text colour, so one file serves the light and the dark page. */
+  function brandName() {
+    var n = model.brand && model.brand.name;
+    return n ? String(n).trim() : '';
+  }
+  function brandMark() {
+    var svg = model.brand && model.brand.wordmark;
+    /* an SVG and nothing else: this goes into the page as markup */
+    if (typeof svg !== 'string' || !/^\s*<svg[\s>]/i.test(svg) || /<\s*script|\son\w+\s*=|javascript:/i.test(svg)) return '';
+    var name = brandName();
+    return '<span class="logo"' + (name ? ' role="img" aria-label="' + esc(name) + '"' : ' aria-hidden="true"') + '>' + svg + '</span>';
+  }
+  /* The left end of the top bar: the company, a separator and the kind of
+     document, or the kind of document alone. The dot belongs to the name. */
+  function rBrandBar() {
+    var name = brandName(), doc = '<span class="doc">' + esc(model.component || 'Document') + '</span>';
+    return name
+      ? '<div class="brand"><span class="dot"></span>' + esc(name) + ' <span class="sep">/</span> ' + doc + '</div>'
+      : '<div class="brand solo">' + doc + '</div>';
+  }
   /* The brand icon set, the ones this runtime draws as chrome. REWRITTEN by
      `build.mjs brand` from the design system's icons/svg — do not edit by hand.
      Every icon is 24x24 and drawn in currentColor, so it takes the colour of
@@ -3104,8 +3224,6 @@
     return '<svg class="la-icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24"'
       + ' aria-hidden="true" focusable="false">' + g + '</svg>';
   }
-  var DK_LOGO = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20463.36%2056.57%22%3E%3Cpath%20d%3D%22M26.33%2C55.72h0c2.21%2C0%2C4.22-1.3%2C5.13-3.32L51%2C8.95c1.71-3.8-1.07-8.09-5.23-8.09h0c-2.25%2C0-4.29%2C1.33-5.2%2C3.38l-19.33%2C43.65c-1.63%2C3.68%2C1.07%2C7.83%2C5.1%2C7.83Z%22%2F%3E%3Cpath%20d%3D%22M67.81.86s-.04.02-.04.04v54.79s.02.04.04.04h38.06s.04-.02.04-.04v-9.34s-.02-.04-.04-.04h-26.46s-.04-.02-.04-.04v-13.62s.02-.04.04-.04h24.59s.04-.02.04-.04v-9.42s-.02-.04-.04-.04h-24.59s-.04-.02-.04-.04v-12.77s.02-.04.04-.04h26.46s.04-.02.04-.04V.89s-.02-.04-.04-.04h-38.06Z%22%2F%3E%3Cpath%20d%3D%22M159.08%2C34.08c-.68-.47-1.41-.84-2.17-1.13-.03-.01-.03-.06%2C0-.07.78-.25%2C1.53-.54%2C2.25-.87%2C2.83-1.32%2C5.01-3.22%2C6.54-5.68%2C1.53-2.46%2C2.3-5.41%2C2.3-8.83%2C0-5.24-1.69-9.32-5.06-12.26-3.37-2.93-8.15-4.4-14.32-4.4h-24.86s-.04.02-.04.04v54.79s.02.04.04.04h12.07s.04-.02.04-.04V10.31s.02-.04.04-.04h10.62c3.16%2C0%2C5.58.64%2C7.24%2C1.91%2C1.66%2C1.27%2C2.49%2C3.18%2C2.49%2C5.72s-.83%2C4.46-2.49%2C5.76c-1.66%2C1.3-4.07%2C1.95-7.24%2C1.95h-.7c-2.41%2C0-4.36%2C1.95-4.36%2C4.36s1.95%2C4.36%2C4.36%2C4.36c2.1%2C0%2C2.95%2C2.04%2C3.89%2C3.74l8.47%2C17.64s.02.02.03.02h13.3s.05-.03.03-.05l-8.14-16.37c-1.14-2.28-2.58-4.02-4.32-5.21Z%22%2F%3E%3Cpath%20d%3D%22M223.82%2C27.34s-.04-.05%2C0-.07c2.24-.87%2C4.09-2.15%2C5.54-3.85%2C1.95-2.28%2C2.92-5.06%2C2.92-8.33%2C0-4.41-1.63-7.89-4.9-10.43-3.27-2.54-7.91-3.81-13.93-3.81h-25.25s-.04.02-.04.04v54.79s.02.04.04.04h26.11c6.07%2C0%2C10.83-1.36%2C14.28-4.09%2C3.45-2.72%2C5.17-6.52%2C5.17-11.4%2C0-3.68-1.08-6.68-3.23-8.99-1.68-1.8-3.92-3.1-6.7-3.91ZM219.74%2C44.98c-1.61%2C1.14-3.92%2C1.71-6.93%2C1.71h-13.04s-.04-.02-.04-.04V9.84s.02-.04.04-.04h11.48c3.16%2C0%2C5.5.57%2C7%2C1.71%2C1.5%2C1.14%2C2.26%2C2.83%2C2.26%2C5.06s-.75%2C3.99-2.26%2C5.14c-1.51%2C1.14-3.84%2C1.71-7%2C1.71h-1.42c-2.47%2C0-4.47%2C2-4.47%2C4.47s2%2C4.47%2C4.47%2C4.47h2.98c3.01%2C0%2C5.32.56%2C6.93%2C1.67%2C1.61%2C1.12%2C2.41%2C2.95%2C2.41%2C5.49s-.8%2C4.31-2.41%2C5.45Z%22%2F%3E%3Cpath%20d%3D%22M291.34%2C3.5c-4.05-2.33-8.85-3.5-14.4-3.5s-10.35%2C1.17-14.4%2C3.5c-4.05%2C2.33-7.15%2C5.62-9.3%2C9.84-2.15%2C4.23-3.23%2C9.2-3.23%2C14.9s1.09%2C10.61%2C3.27%2C14.86c2.18%2C4.25%2C5.28%2C7.56%2C9.3%2C9.92%2C4.02%2C2.36%2C8.81%2C3.54%2C14.36%2C3.54s10.35-1.18%2C14.4-3.54c4.05-2.36%2C7.17-5.65%2C9.38-9.88%2C2.2-4.23%2C3.31-9.22%2C3.31-14.98s-1.1-10.59-3.31-14.82c-2.21-4.23-5.33-7.51-9.38-9.84ZM287.6%2C41.51c-2.44%2C3.19-5.99%2C4.79-10.66%2C4.79s-8.34-1.6-10.7-4.79c-2.36-3.19-3.54-7.61-3.54-13.27s1.18-10.13%2C3.54-13.27c2.36-3.14%2C5.93-4.71%2C10.7-4.71s8.29%2C1.57%2C10.7%2C4.71c2.41%2C3.14%2C3.62%2C7.56%2C3.62%2C13.27s-1.22%2C10.08-3.66%2C13.27Z%22%2F%3E%3Cpath%20d%3D%22M335.03%2C45.52s-.04-.02-.04-.04V.89s-.02-.04-.04-.04h-12.07s-.04.02-.04.04v54.79s.02.04.04.04h36.81s.04-.02.04-.04v-10.12s-.02-.04-.04-.04h-24.67Z%22%2F%3E%3Cpath%20d%3D%22M376.5.86s-.04.02-.04.04v54.79s.02.04.04.04h12.07s.04-.02.04-.04V.89s-.02-.04-.04-.04h-12.07Z%22%2F%3E%3Cpath%20d%3D%22M439.97%2C5.39c-1.29-2.77-4.06-4.54-7.12-4.54s-5.85%2C1.79-7.13%2C4.57l-23.09%2C50.24s0%2C.05.03.05h12.14s.02-.01.03-.02l17.97-42.08h.31l8.97%2C20.8s0%2C.05-.03.05h-9.56c-2.58%2C0-4.67%2C2.09-4.67%2C4.67s2.09%2C4.67%2C4.67%2C4.67h13.41s.03%2C0%2C.03.02l5.14%2C11.86s.02.02.03.02h12.21s.04-.03.03-.05l-23.39-50.27Z%22%2F%3E%3Cpath%20fill%3D%22%2312b31f%22%20d%3D%22M30.56.86c-2.6%2C0-4.71%2C2.11-4.71%2C4.71s2.11%2C4.71%2C4.71%2C4.71%2C4.71-2.11%2C4.71-4.71-2.11-4.71-4.71-4.71Z%22%2F%3E%3Cpath%20fill%3D%22%23fdab1d%22%20d%3D%22M17.62%2C29.75c-2.6%2C0-4.71%2C2.11-4.71%2C4.71s2.11%2C4.71%2C4.71%2C4.71%2C4.71-2.11%2C4.71-4.71-2.11-4.71-4.71-4.71Z%22%2F%3E%3Cpath%20fill%3D%22%23fc6e1c%22%20d%3D%22M24.13%2C15.3h-12.98c-2.6%2C0-4.71%2C2.11-4.71%2C4.71v.04c0%2C2.58%2C2.09%2C4.67%2C4.67%2C4.67h13.02c2.6%2C0%2C4.71-2.11%2C4.71-4.71s-2.11-4.71-4.71-4.71Z%22%2F%3E%3Cpath%20fill%3D%22%23d9414e%22%20d%3D%22M22.4%2C5.56c0-2.6-2.11-4.71-4.71-4.71H4.71c-2.6%2C0-4.71%2C2.11-4.71%2C4.71v.04c0%2C2.58%2C2.09%2C4.67%2C4.67%2C4.67h13.02c2.6%2C0%2C4.71-2.11%2C4.71-4.71Z%22%2F%3E%3C%2Fsvg%3E';
-  var DK_LOGO_WHITE = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20463.36%2056.57%22%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M26.33%2C55.72h0c2.21%2C0%2C4.22-1.3%2C5.13-3.32L51%2C8.95c1.71-3.8-1.07-8.09-5.23-8.09h0c-2.25%2C0-4.29%2C1.33-5.2%2C3.38l-19.33%2C43.65c-1.63%2C3.68%2C1.07%2C7.83%2C5.1%2C7.83Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M67.81.86s-.04.02-.04.04v54.79s.02.04.04.04h38.06s.04-.02.04-.04v-9.34s-.02-.04-.04-.04h-26.46s-.04-.02-.04-.04v-13.62s.02-.04.04-.04h24.59s.04-.02.04-.04v-9.42s-.02-.04-.04-.04h-24.59s-.04-.02-.04-.04v-12.77s.02-.04.04-.04h26.46s.04-.02.04-.04V.89s-.02-.04-.04-.04h-38.06Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M159.08%2C34.08c-.68-.47-1.41-.84-2.17-1.13-.03-.01-.03-.06%2C0-.07.78-.25%2C1.53-.54%2C2.25-.87%2C2.83-1.32%2C5.01-3.22%2C6.54-5.68%2C1.53-2.46%2C2.3-5.41%2C2.3-8.83%2C0-5.24-1.69-9.32-5.06-12.26-3.37-2.93-8.15-4.4-14.32-4.4h-24.86s-.04.02-.04.04v54.79s.02.04.04.04h12.07s.04-.02.04-.04V10.31s.02-.04.04-.04h10.62c3.16%2C0%2C5.58.64%2C7.24%2C1.91%2C1.66%2C1.27%2C2.49%2C3.18%2C2.49%2C5.72s-.83%2C4.46-2.49%2C5.76c-1.66%2C1.3-4.07%2C1.95-7.24%2C1.95h-.7c-2.41%2C0-4.36%2C1.95-4.36%2C4.36s1.95%2C4.36%2C4.36%2C4.36c2.1%2C0%2C2.95%2C2.04%2C3.89%2C3.74l8.47%2C17.64s.02.02.03.02h13.3s.05-.03.03-.05l-8.14-16.37c-1.14-2.28-2.58-4.02-4.32-5.21Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M223.82%2C27.34s-.04-.05%2C0-.07c2.24-.87%2C4.09-2.15%2C5.54-3.85%2C1.95-2.28%2C2.92-5.06%2C2.92-8.33%2C0-4.41-1.63-7.89-4.9-10.43-3.27-2.54-7.91-3.81-13.93-3.81h-25.25s-.04.02-.04.04v54.79s.02.04.04.04h26.11c6.07%2C0%2C10.83-1.36%2C14.28-4.09%2C3.45-2.72%2C5.17-6.52%2C5.17-11.4%2C0-3.68-1.08-6.68-3.23-8.99-1.68-1.8-3.92-3.1-6.7-3.91ZM219.74%2C44.98c-1.61%2C1.14-3.92%2C1.71-6.93%2C1.71h-13.04s-.04-.02-.04-.04V9.84s.02-.04.04-.04h11.48c3.16%2C0%2C5.5.57%2C7%2C1.71%2C1.5%2C1.14%2C2.26%2C2.83%2C2.26%2C5.06s-.75%2C3.99-2.26%2C5.14c-1.51%2C1.14-3.84%2C1.71-7%2C1.71h-1.42c-2.47%2C0-4.47%2C2-4.47%2C4.47s2%2C4.47%2C4.47%2C4.47h2.98c3.01%2C0%2C5.32.56%2C6.93%2C1.67%2C1.61%2C1.12%2C2.41%2C2.95%2C2.41%2C5.49s-.8%2C4.31-2.41%2C5.45Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M291.34%2C3.5C287.29%2C1.17%2C282.49%2C0%2C276.94%2C0s-10.35%2C1.17-14.4%2C3.5c-4.05%2C2.33-7.15%2C5.62-9.3%2C9.84-2.15%2C4.23-3.23%2C9.2-3.23%2C14.9s1.09%2C10.61%2C3.27%2C14.86c2.18%2C4.25%2C5.28%2C7.56%2C9.3%2C9.92%2C4.02%2C2.36%2C8.81%2C3.54%2C14.36%2C3.54s10.35-1.18%2C14.4-3.54c4.05-2.36%2C7.17-5.65%2C9.38-9.88%2C2.2-4.23%2C3.31-9.22%2C3.31-14.98s-1.1-10.59-3.31-14.82c-2.21-4.23-5.33-7.51-9.38-9.84ZM287.6%2C41.51c-2.44%2C3.19-5.99%2C4.79-10.66%2C4.79s-8.34-1.6-10.7-4.79c-2.36-3.19-3.54-7.61-3.54-13.27s1.18-10.13%2C3.54-13.27c2.36-3.14%2C5.93-4.71%2C10.7-4.71s8.29%2C1.57%2C10.7%2C4.71c2.41%2C3.14%2C3.62%2C7.56%2C3.62%2C13.27s-1.22%2C10.08-3.66%2C13.27Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M335.03%2C45.52s-.04-.02-.04-.04V.89s-.02-.04-.04-.04h-12.07s-.04.02-.04.04v54.79s.02.04.04.04h36.81s.04-.02.04-.04v-10.12s-.02-.04-.04-.04h-24.67Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M376.5.86s-.04.02-.04.04v54.79s.02.04.04.04h12.07s.04-.02.04-.04V.89s-.02-.04-.04-.04h-12.07Z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M439.97%2C5.39c-1.29-2.77-4.06-4.54-7.12-4.54s-5.85%2C1.79-7.13%2C4.57l-23.09%2C50.24s0%2C.05.03.05h12.14s.02-.01.03-.02l17.97-42.08h.31l8.97%2C20.8s0%2C.05-.03.05h-9.56c-2.58%2C0-4.67%2C2.09-4.67%2C4.67s2.09%2C4.67%2C4.67%2C4.67h13.41s.03%2C0%2C.03.02l5.14%2C11.86s.02.02.03.02h12.21s.04-.03.03-.05l-23.39-50.27Z%22%2F%3E%3Cpath%20fill%3D%22%2312b31f%22%20d%3D%22M30.56.86c-2.6%2C0-4.71%2C2.11-4.71%2C4.71s2.11%2C4.71%2C4.71%2C4.71%2C4.71-2.11%2C4.71-4.71-2.11-4.71-4.71-4.71Z%22%2F%3E%3Cpath%20fill%3D%22%23fdab1d%22%20d%3D%22M17.62%2C29.75c-2.6%2C0-4.71%2C2.11-4.71%2C4.71s2.11%2C4.71%2C4.71%2C4.71%2C4.71-2.11%2C4.71-4.71-2.11-4.71-4.71-4.71Z%22%2F%3E%3Cpath%20fill%3D%22%23fc6e1c%22%20d%3D%22M24.13%2C15.3h-12.98c-2.6%2C0-4.71%2C2.11-4.71%2C4.71v.04c0%2C2.58%2C2.09%2C4.67%2C4.67%2C4.67h13.02c2.6%2C0%2C4.71-2.11%2C4.71-4.71s-2.11-4.71-4.71-4.71Z%22%2F%3E%3Cpath%20fill%3D%22%23d9414e%22%20d%3D%22M22.4%2C5.56c0-2.6-2.11-4.71-4.71-4.71H4.71c-2.6%2C0-4.71%2C2.11-4.71%2C4.71v.04c0%2C2.58%2C2.09%2C4.67%2C4.67%2C4.67h13.02c2.6%2C0%2C4.71-2.11%2C4.71-4.71Z%22%2F%3E%3C%2Fsvg%3E';
   var DK_TONE = { ok: 'ok', good: 'ok', green: 'ok', yes: 'ok', cheap: 'ok', part: 'part', partial: 'part', yellow: 'part', dear: 'part', no: 'no', bad: 'no', red: 'no', hot: 'hot', orange: 'hot', time: 'hot', mute: 'mute', grey: 'mute', gray: 'mute' };
   function dkTone(s) { return DK_TONE[String(s || '').trim().toLowerCase()] || ''; }
   function dkParas(b, text) {
@@ -3198,6 +3316,9 @@
   function dkCellClass(head, ci, text) {
     var hd = String(head[ci] || '').trim().toLowerCase(), t = String(text || '');
     if (ci === 0 && /^[A-Z][A-Z0-9_]+(\s*\/\s*[A-Z][A-Z0-9_ ]+)?$/.test(t.trim())) return 'flag';
+    /* a point id (S-01, Q-12) is one word: in a narrow first column it broke
+       at its hyphen and read as two lines */
+    if (/^[A-Z]{1,3}-\d+$/.test(t.trim())) return 'pid';
     if (/^(what it is|what it does|reading|meaning|how counted|question|what changed)$/.test(hd)) return 'what';
     if (/^(signal|endpoint|threshold)$/.test(hd)) return 'sig';
     if (hd === 'in skill / code' || hd === 'in skill/code') return 'impl';
@@ -3369,7 +3490,10 @@
      list a section the page does not show. Two things make it more than a
      table of contents. A section Claude changed in the last round carries the
      change colour, and its group counts them, so a returning reader goes
-     straight to what moved. A section holding a decision shows the decision's
+     straight to what moved, and hovering the entry lists what Claude said it
+     changed there. A section the reader changed themselves is marked and
+     counted apart, in their colour, so the two are never mistaken for each
+     other. A section holding a decision shows the decision's
      id, so the calls to make can be found without reading for them. Folding
      follows the reader: the group being read opens, the others close, and a
      group the reader opened by hand stays open. */
@@ -3377,15 +3501,22 @@
     var last = latestClaudeRev(), totalChanged = 0, totalSecs = 0;
     var groups = tabs.map(function (t, ti) {
       var secs = t.sections.filter(function (s) { return (s.eyebrow || s.claim) && !(s.internal && !pageEdit); });
-      var changed = 0;
+      var changed = 0, edited = 0;
       var items = secs.map(function (s) {
         var blocks = (s.block ? [s.block] : []).concat(s.blocks);
         var hot = last > 0 && blocks.some(function (b) { return b.touched && b.touched.by === 'claude' && b.touched.rev >= last; });
         if (hot) changed++;
+        /* the reader's own changes are working state: the writer's page and a
+           marked copy show them, an ordinary reader's page does not */
+        var mine = (pageEdit || !!model.publicMarks) && blocks.some(function (b) { return b.touched && b.touched.by !== 'claude'; });
+        if (mine) edited++;
+        var whats = [];
+        if (pageEdit || model.publicMarks) blocks.forEach(function (b) { if (b.touched && b.touched.by === 'claude' && b.touched.what) whats.push(String(b.touched.what)); });
+        var tip = whats.length ? ' title="' + esc(whats.length > 1 ? whats.map(function (x) { return '\u2022 ' + x; }).join('\n') : whats[0]) + '"' : '';
         var dec = blocks.filter(function (b) { return b.type === 'callout' && b.variant === 'decision'; })
           .map(function (b) { var m = String(b.title || '').match(/^\s*([A-Z]{1,3}-\d+)/); return m ? m[1] : 'Decision'; });
         totalSecs++;
-        return '<li class="sn-item' + (hot ? ' hot' : '') + '" data-sn-text="' + esc(((s.eyebrow || '') + ' ' + (s.claim || '')).toLowerCase()) + '">'
+        return '<li class="sn-item' + (hot ? ' hot' : '') + (mine ? ' mine' : '') + '"' + tip + ' data-sn-text="' + esc(((s.eyebrow || '') + ' ' + (s.claim || '')).toLowerCase()) + '">'
           + '<a href="#' + esc(t.id + '-' + s.id) + '">'
           + (s.eyebrow ? '<span class="sn-title">' + esc(s.eyebrow) + '</span>' : '')
           + (s.claim ? '<span class="sn-sub">' + esc(s.claim) + '</span>' : '')
@@ -3398,6 +3529,7 @@
         + '<div class="sn-ghead"><button type="button" class="sn-fold" aria-expanded="false" aria-label="Show or hide the sections of ' + esc(t.label) + '"><span class="sn-caret"></span></button>'
         + '<a class="sn-glabel" href="#' + esc(first ? t.id + '-' + first.id : t.id) + '"><span class="sn-num">' + (ti + 1) + '</span><span>' + esc(t.label.replace(/^\s*\d+\s*·\s*/, '')) + '</span></a>'
         + (changed ? '<span class="sn-count" title="Sections changed in the last round">' + changed + '</span>' : '')
+        + (edited ? '<span class="sn-count-mine" title="Sections ' + (pageEdit ? 'you edited' : 'edited') + ' since the last round">' + edited + '</span>' : '')
         + '</div><i class="sn-prog"></i>'
         + (items ? '<ul class="sn-list">' + items + '</ul>' : '') + '</li>';
     }).join('');
@@ -3420,8 +3552,7 @@
       else rest.push(b);
     });
     var h = '<header class="top">'
-      + '<img class="logo logo-light" src="' + DK_LOGO + '" alt="Verbolia">'
-      + '<img class="logo logo-dark" src="' + DK_LOGO_WHITE + '" alt="">'
+      + brandMark()
       + '<p class="eyebrow">' + esc(model.component || 'Document') + ' · ' + esc(date) + '</p><h1>' + esc(model.title) + '</h1>'
       + (thesis ? wrapBlk(thesis, '<p class="lede">' + rText(thesis, thesis.text) + '</p>') : '');
     if (meta) {
@@ -3432,7 +3563,7 @@
     rest.forEach(function (b) { h += dkBlock(b, ''); });
     h += '</header>';
     var nav = tabs.map(function (t) { var first = t.sections[0]; return '<a href="#' + esc(first ? t.id + '-' + first.id : t.id) + '">' + esc(t.label) + '</a>'; }).join('');
-    var top = '<div class="topbar"><div class="wrap"><button type="button" class="sn-open" aria-label="Open contents">☰</button><div class="brand"><span class="dot"></span>Verbolia <span class="sep">/</span> <span class="doc">' + esc(model.component || 'Document') + '</span></div><nav class="sections">' + nav + '</nav></div></div>';
+    var top = '<div class="topbar"><div class="wrap"><button type="button" class="sn-open" aria-label="Open contents">☰</button>' + rBrandBar() + '<nav class="sections">' + nav + '</nav></div></div>';
     var body = tabs.map(function (t) {
       return '<div class="group" id="' + esc(t.id) + '">' + wrapBlk(t.block, '<div class="group-head"><span id="' + esc(t.bid) + '"></span>' + rText(t.block, t.label) + '</div>')
         + t.sections.map(function (s) { return dkSection(s, t.id); }).join('\n') + '</div>';
@@ -3460,7 +3591,7 @@
         + rTab(t, true, true) + '</div>';
     }).join('\n');
     return rPubNote()
-      + '<div class="topbar"><div class="wrap"><div class="brand"><span class="dot"></span>Verbolia <span class="sep">/</span> <span class="doc">' + esc(model.component || 'Document') + '</span></div>'
+      + '<div class="topbar"><div class="wrap">' + rBrandBar()
       + '<nav class="sections">' + nav + '</nav></div></div>'
       + rHero(split.hero) + body + rFooter(tabs);
   }
@@ -3488,7 +3619,7 @@
     var tabBtns = tabs.map(function (t, i) {
       return '<button type="button" role="tab" id="tab-' + esc(t.id) + '" aria-controls="' + esc(t.id) + '" aria-selected="' + (i === 0 ? 'true' : 'false') + '"' + (i === 0 ? '' : ' tabindex="-1"') + '>' + esc(t.label) + '</button>';
     }).join('');
-    var html = rPubNote() + '<div class="topbar"><div class="wrap"><div class="brand"><span class="dot"></span>Verbolia <span class="sep">/</span> <span class="doc">' + esc(model.component || 'Document') + '</span></div>'
+    var html = rPubNote() + '<div class="topbar"><div class="wrap">' + rBrandBar()
       + '<div class="tabs" role="tablist" aria-label="Document tabs">' + tabBtns + '</div></div></div>'
       + rHero(split.hero)
       + tabs.map(function (t, i) { return rTab(t, i === 0); }).join('\n')
@@ -4486,6 +4617,7 @@
       return;
     }
     model.rev = model.rev || 0;
+    rememberLoaded();
     baseline = clone(model);
     /* Closed to start: the first thing on screen is the shape of the document,
        not its first paragraph. Opening one section at a time is the reading

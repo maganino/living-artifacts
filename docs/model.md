@@ -18,6 +18,7 @@ as a text diff.
   "template": "desk-research",        // optional; read-mode layout: house (default,
                                      // tabbed spec) | desk-research | brief.
                                      // Validated against the runtime's TEMPLATES registry.
+  "brand": { "name": "Acme", "wordmark": "<svg …>" },  // optional; see below
   "url": "https://claude.ai/...",     // recorded on first publish, reused after
   "rev": 7,                           // increments on every save
   "updated": "3 edits by viewer · 2026-09-09",
@@ -26,6 +27,17 @@ as a text diff.
   "journal": [ /* last 40 revisions, embedded as a db fallback */ ]
 }
 ```
+
+**`brand` is whose document this is.** Both fields are optional. `name` goes
+in the top bar before the kind of document (`Acme / Completeness`); `wordmark`
+is the markup of one SVG, drawn inline in the header of the desk-research
+layout. Shapes in it with no `fill` of their own take the text colour, so one
+SVG serves the light and the dark page. With no `brand` the page shows no logo
+and no company name, and the top bar holds the kind of document alone. The
+runtime carries no company of its own: the brand is put into the built model by
+`build.mjs build|shell --brand <brand.json>`, a file kept outside this repo. A
+wordmark that is not a single SVG, or that carries a script or an event
+handler, is not drawn.
 
 ## Blocks
 
@@ -327,9 +339,41 @@ how it renders and how long it lives:
 
 | `by` | Renders as | Cleared by |
 |---|---|---|
-| `viewer` | the purple gutter bar | the reader's next save |
+| `viewer` | an amber bar beside the block, and amber around its `spans[]` | Claude's next round, or the block going back to what was loaded |
 | `claude` with `spans[]` | a purple mark around each span, word level | Claude's next round |
 | `claude` with no `spans` | the whole block washed purple | Claude's next round |
+
+```jsonc
+"touched": { "rev": 8, "by": "claude", "spans": ["the new words"],
+             "what": "Split the limit into a soft and a hard one." }
+```
+
+**`what` says what changed, in one short sentence.** Optional, and Claude's
+only. In the desk-research layout it is the tooltip of the block's change rail,
+ahead of the hint to click when read, and the side navigation entry of the
+section lists the sentences of every changed block in it. `mark-changes.mjs`
+cannot write it from a diff: give it with `--what <file.json>` (block id to
+sentence), or set it on the block, and a re-mark keeps it.
+
+**The two kinds are told apart everywhere they show.** In the desk-research
+layout Claude's rail is purple and is a button: clicked, the block is read, the
+rail fades and the side navigation stops counting it. That read state lives in
+the reader's `localStorage`, never in the model, and a copy published with
+`publicMarks` gets the same rail. The reader's own bar is amber, says "Edited
+by you since the last round" on hover and has nothing to click. In the side
+navigation a group carries one count per kind, and the "Changed" filter counts
+Claude's only.
+
+**A reader's mark means the block differs from what was loaded.** The runtime
+remembers every block as the page loaded it. A block that is back to that,
+by an undo, a redo, or the reader typing the old text back, carries what it
+carried then: no mark, an earlier mark of the reader's, or Claude's mark with
+its `spans` and `what`. Claude's mark is never dropped this way. `moved: true`
+is set by the runtime on a block the reader moved, because a move changes
+nothing inside the block: such a mark goes with an undo and not otherwise.
+What was loaded is not always what Claude published: after a reload, an edit
+saved before it is part of what was loaded, and typing it away no longer
+clears its mark.
 
 A `span` is a quote, anchored the same way a `mark` is: it either still matches
 the text or it silently stops highlighting. Claude sets these when it acts on a
@@ -374,6 +418,12 @@ whatever now sits in that cell — check them after restructuring a table.
 In the house and brief layouts a table scrolls inside its own frame once it is
 taller than 80% of the window, and its header row stays at the top of the frame.
 Nothing in the model asks for it: it is a rendering rule for every table.
+
+The desk-research layout does the same at 78% of the window, whatever the
+number of rows. Cells wrap, a table wider than the column scrolls sideways
+inside the same frame, a point id (`S-01`) stays on one line, and a long
+identifier in backticks may break anywhere so that it cannot push the table
+past the frame.
 
 ## Role chips — an owner column is a function, not a person
 

@@ -31,6 +31,9 @@
 .house .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
 .house .brand .sep { color: var(--border); }
 .house .brand .doc { font-weight: 400; color: var(--muted); }
+/* a document with no company on it: the kind of document is the whole label,
+   so it reads as one and stays on a narrow screen */
+.house .brand.solo .doc { display: inline; font-weight: 600; color: inherit; }
 .house nav.sections { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: auto; }
 .house nav.sections::-webkit-scrollbar { display: none; }
 .house nav.sections a { text-decoration: none; font-size: 0.78rem; font-weight: 500; color: var(--muted); padding: 6px 10px; border-radius: 999px; white-space: nowrap; }

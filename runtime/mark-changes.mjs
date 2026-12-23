@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* mark-changes: word-level change marks, computed rather than hand-written.
  *
- *   node mark-changes.mjs <previous.doc.json> <next.doc.json> [--rev N] [--by claude] [--keep-viewer]
+ *   node mark-changes.mjs <previous.doc.json> <next.doc.json> [--rev N] [--by claude] [--keep-viewer] [--what <file.json>]
  *
  * Rewrites <next.doc.json> in place so that every block whose text differs from
  * the previous model carries `touched: {rev, by, spans}`, where the spans are
@@ -11,6 +11,12 @@
  * The reader's own marks (`touched.by: "viewer"`) are cleared too: a rebuild
  * means their edits were read, so the amber goes and only the new purple
  * stays. `--keep-viewer` leaves them.
+ *
+ * `touched.what` is one short sentence saying what changed in the block, which
+ * the page shows on hovering the change rail. A diff cannot write it, so it is
+ * given: `--what <file.json>` maps a block id to its sentence, and a `what`
+ * the model already carries on a block is kept when that block is re-marked.
+ * The file wins where both exist.
  *
  * Why a script: the runtime marks whatever Claude puts in `spans`, and a round
  * that rewrote a paragraph wholesale used to mark the whole paragraph, which
@@ -25,6 +31,11 @@ const [prevPath, nextPath] = args.filter((a) => !a.startsWith('--'));
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
 const by = opt('--by', 'claude');
 const keepViewer = args.includes('--keep-viewer');
+const whatPath = opt('--what', null);
+const whats = whatPath ? JSON.parse(readFileSync(whatPath, 'utf8')) : {};
+if (!whats || typeof whats !== 'object' || Array.isArray(whats)) {
+  console.error(`${whatPath}: expected an object of block id -> one sentence`); process.exit(1);
+}
 
 const prev = normaliseNotes(JSON.parse(readFileSync(prevPath, 'utf8')));
 const next = normaliseNotes(JSON.parse(readFileSync(nextPath, 'utf8')));
@@ -134,12 +145,23 @@ function stampAnswers(was, b) {
     stamp(mk.notes, o && o.notes);
   }
 }
-let marked = 0, whole = 0, cleared = 0, viewerCleared = 0;
+let marked = 0, whole = 0, cleared = 0, viewerCleared = 0, described = 0;
+const usedWhat = new Set();
+/* the sentence for a block being marked: the file's, else the one it carried */
+const mark = (b, carried, spans) => {
+  const t = spans ? { rev, by, spans } : { rev, by };
+  const what = whats[b.id] != null ? whats[b.id] : carried;
+  if (whats[b.id] != null) usedWhat.add(b.id);
+  if (what != null && String(what).trim()) { t.what = String(what).trim(); described++; }
+  b.touched = t;
+};
 for (const b of next.blocks) {
+  /* read before anything below replaces or clears the mark */
+  const carried = b.touched && b.touched.by === by ? b.touched.what : undefined;
   if (!keepViewer && b.touched && b.touched.by !== by) { delete b.touched; viewerCleared++; }
   const was = prevById.get(b.id);
   stampAnswers(was, b);
-  if (!was) { b.touched = { rev, by }; whole++; continue; }
+  if (!was) { mark(b, carried); whole++; continue; }
   const spans = [];
   let diagramChanged = false;
   for (const [key, text, old] of alignedSurfaces(was, b)) {
@@ -148,9 +170,13 @@ for (const b of next.blocks) {
     const runs = old == null ? [String(text ?? '').trim()].filter((x) => x) : changedRuns(old, text);
     for (const q of runs) spans.push(b.type === 'table' ? { cell: key, quote: q } : q);
   }
-  if (diagramChanged) { b.touched = { rev, by }; whole++; continue; }
-  if (spans.length) { b.touched = { rev, by, spans }; marked++; }
+  if (diagramChanged) { mark(b, carried); whole++; continue; }
+  if (spans.length) { mark(b, carried, spans); marked++; }
   else if (b.touched && b.touched.by === by) { delete b.touched; cleared++; }
 }
 writeFileSync(nextPath, JSON.stringify(next, null, 2));
-console.log(`${nextPath}: ${marked} blocks marked at word level, ${whole} marked whole (new or a diagram), ${cleared} stale marks cleared, ${viewerCleared} reader marks cleared`);
+console.log(`${nextPath}: ${marked} blocks marked at word level, ${whole} marked whole (new or a diagram), ${cleared} stale marks cleared, ${viewerCleared} reader marks cleared`
+  + (described ? `, ${described} with a description` : ''));
+/* a sentence for a block that was not marked is a sentence nobody will see */
+const unused = Object.keys(whats).filter((id) => !usedWhat.has(id));
+if (unused.length) console.log(`  --what: no mark on ${unused.join(', ')} (unchanged, or not in the document), so nothing was written for ${unused.length === 1 ? 'it' : 'them'}`);

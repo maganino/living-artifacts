@@ -59,17 +59,13 @@
 .house.desk section ul, .house.desk section ol { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; display: grid; gap: 6px; max-width: 78ch; }
 
 /* logo, nav underline, tier bars */
-/* Two wordmarks, the brand's own black and white files, one shown per theme.
-   This used to be one exported PNG inverted by a filter, which turned the
-   brand orange into a blue nobody approved. */
-.house.desk header.top .logo { position: absolute; top: 54px; right: 0; height: 22px; width: auto; opacity: .9; }
-.house.desk header.top .logo-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .house.desk header.top .logo-light { display: none; }
-  :root:not([data-theme="light"]) .house.desk header.top .logo-dark { display: block; }
-}
-:root[data-theme="dark"] .house.desk header.top .logo-light { display: none; }
-:root[data-theme="dark"] .house.desk header.top .logo-dark { display: block; }
+/* The wordmark is the document's (`model.brand.wordmark`), drawn inline. Its
+   shapes with no fill of their own take the text colour, so one SVG serves
+   both themes and the brand's own accents keep theirs. This used to be one
+   exported PNG inverted by a filter, which turned the brand orange into a
+   blue nobody approved, and then two files swapped per theme. */
+.house.desk header.top .logo { position: absolute; top: 54px; right: 0; height: 22px; opacity: .9; color: var(--ink); }
+.house.desk header.top .logo svg { display: block; height: 100%; width: auto; fill: currentColor; }
 .house.desk nav.sections a { position: relative; --p: 0; }
 .house.desk nav.sections a::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 1px; height: 2px; border-radius: 2px; background: var(--core-orange); transform: scaleX(var(--p)); transform-origin: left center; opacity: 0; transition: transform .12s linear, opacity .2s ease; }
 .house.desk nav.sections a.active { color: var(--ink); }
@@ -126,7 +122,10 @@
 
 /* grouped table with a frozen header */
 .house.desk .tablewrap { overflow: auto; max-height: 78vh; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--surface); }
-.house.desk .tablewrap.short { max-height: none; overflow-x: auto; }
+/* `.short` (12 rows or fewer) used to lift the height limit, on the reasoning
+   that few rows make a short table. Eleven rows of long cells stood 994px
+   tall in an 813px window, with a header that scrolled away. The limit is on
+   height, whatever the row count: a table that fits is not affected by it. */
 .house.desk table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .house.desk .tablewrap.wide table { min-width: 940px; }
 .house.desk thead th { text-align: left; font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-weight: 700; padding: 11px 12px; white-space: nowrap; background: var(--sunken); position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--rule); border: 0; }
@@ -137,6 +136,12 @@
 .house.desk td.sig { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
 .house.desk td.what { color: var(--ink-2); font-size: 12.5px; line-height: 1.45; min-width: 210px; }
 .house.desk td.impl { font-size: 11px; color: var(--ink-3); white-space: nowrap; font-family: var(--mono); }
+.house.desk td.pid { white-space: nowrap; }
+/* A long identifier in a cell (`attribute_generation.included_attributes`) is
+   one unbreakable word, and a column cannot be narrower than its longest word.
+   One such column pushed a nine-column table past its frame and squeezed the
+   columns beside it to a word a line. Inside a table it may break anywhere. */
+.house.desk td code { overflow-wrap: anywhere; }
 .house.desk .pill { display: inline-block; border-radius: var(--r-full); padding: 2px 9px; font-size: 10px; font-weight: 700; white-space: nowrap; letter-spacing: .02em; text-transform: none; margin: 0 4px 3px 0; }
 .house.desk .pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
 .house.desk .pill.part { background: var(--part-bg); color: var(--part-fg); }
@@ -330,6 +335,7 @@ th:last-child .th-pop, th:nth-last-child(2) .th-pop { left: auto; right: -12px; 
 .house.desk .sn-num { color: var(--ink-4); font-variant-numeric: tabular-nums; font-weight: 500; min-width: 1ch; }
 .house.desk .sn-group.current .sn-num { color: var(--core-orange, var(--accent)); }
 .house.desk .sn-count { flex: none; font-size: 10.5px; font-weight: 700; min-width: 18px; text-align: center; padding: 1px 5px; border-radius: 999px; background: var(--changed, #7c4dff); color: #fff; }
+.house.desk .sn-count-mine { flex: none; font-size: 10.5px; font-weight: 700; min-width: 18px; text-align: center; padding: 1px 5px; border-radius: 999px; background: var(--amber); color: #fff; margin-left: 3px; }
 .house.desk .sn-prog { display: block; height: 2px; margin: 2px 6px 4px 30px; background: var(--rule); border-radius: 2px; position: relative; overflow: hidden; }
 .house.desk .sn-prog::after { content: ""; position: absolute; inset: 0; width: calc(var(--p, 0) * 100%); background: var(--core-orange, var(--accent)); transition: width .2s; }
 .house.desk .sn-list { display: none; margin: 2px 0 8px 22px; border-left: 1px solid var(--rule); }
@@ -340,6 +346,10 @@ th:last-child .th-pop, th:nth-last-child(2) .th-pop { left: auto; right: -12px; 
 .house.desk .sn-item a.active { border-left-color: var(--core-orange, var(--accent)); background: var(--sunken); color: var(--ink); }
 .house.desk .sn-item.hot a { box-shadow: inset 3px 0 0 var(--changed, #7c4dff); }
 .house.desk .sn-item.hot .sn-title::after { content: "changed"; margin-left: 6px; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--changed, #7c4dff); font-weight: 700; }
+/* the reader's own changes, in their colour; a section that holds both kinds shows both edges and both words */
+.house.desk .sn-item.mine a { box-shadow: inset 3px 0 0 var(--amber); }
+.house.desk .sn-item.hot.mine a { box-shadow: inset 3px 0 0 var(--changed, #7c4dff), inset 6px 0 0 var(--amber); padding-left: 15px; }
+.house.desk .sn-item.mine a::after { content: "edited"; display: block; margin-top: 3px; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--amber); font-weight: 700; }
 .house.desk .sn-title { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: inherit; }
 .house.desk .sn-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.35; margin-top: 2px; }
 .house.desk .sn-tags { display: flex; gap: 4px; margin-top: 4px; }
@@ -365,13 +375,23 @@ th:last-child .th-pop, th:nth-last-child(2) .th-pop { left: auto; right: -12px; 
 .house.desk .reg-fold { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; font: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; padding: 4px 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
 .house.desk .reg-fold:hover { border-color: var(--ink-4); color: var(--ink); }
 .house.desk .reg-count { font-weight: 400; color: var(--ink-3); }
-.house.desk .la-blk[data-touched="claude"]::before { content: none; }
+/* In this layout the bar beside a changed block is an element, not a pseudo
+   one, so it can say on hover what changed. Purple is Claude's round and is a
+   button (click when read); amber is the reader's own change and is not. A
+   copy published with its marks on gets the same bars on the wrapper the
+   changelog links to (.chg-blk), in place of the inset edge the other layouts
+   draw there. */
+.house.desk .la-blk[data-touched]::before { content: none; }
+.house.desk .chg-blk { position: relative; }
+.house.desk .chg-blk.chg-new { box-shadow: none; }
 .house.desk .chg-rail { position: absolute; left: -14px; top: 2px; bottom: 2px; width: 11px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 3; }
 .house.desk .chg-rail::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--changed, #7c4dff); }
 .house.desk .chg-rail:hover::before { width: 5px; left: 3px; }
-.house.desk .la-blk.chg-read > .chg-rail::before { background: var(--rule-2); }
-.house.desk .la-blk.chg-read mark.la-chg:not(.mine) { background: none; color: inherit; box-shadow: none; }
-.house.desk .la-blk.chg-read[data-changed="all"] { background: none; }
+.house.desk .chg-read > .chg-rail::before { background: var(--rule-2); }
+.house.desk .chg-read mark.la-chg:not(.mine) { background: none; color: inherit; box-shadow: none; }
+.house.desk .chg-read[data-changed="all"], .house.desk .chg-read.chg-new { background: none; }
+.house.desk .chg-rail.mine { cursor: default; }
+.house.desk .chg-rail.mine::before, .house.desk .chg-rail.mine:hover::before { background: var(--amber); width: 3px; left: 4px; }
 .house.desk tbody td:last-child { position: relative; }
 .house.desk .row-x { position: absolute; right: 2px; top: 2px; width: 20px; height: 20px; padding: 0; line-height: 18px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--surface); color: var(--ink-3); font-size: 14px; cursor: pointer; opacity: 0; transition: opacity .12s; z-index: 3; }
 .house.desk tbody tr:hover .row-x, .house.desk .row-x:focus { opacity: 1; }

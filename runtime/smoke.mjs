@@ -4,7 +4,11 @@
  * test is the one that matters: a document the PAGE published must boot
  * itself again, unchanged. */
 import { JSDOM } from 'jsdom';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildBody, extractModel, validate, validateTemplate, scaffold, documentIcons } from './build.mjs';
 
 let failed = 0;
@@ -1805,6 +1809,195 @@ console.log('\nnotes: several on one element, each its own entry');
   const r = boot(wrap(buildBody(old), 'Notes'), { use: async () => null });
   await settle();
   ok('a reader gets no note form', !r.d.querySelector('.la-noteform'));
+}
+
+/* ------------------------------------------------------------------------- */
+const deskDoc = (extra = {}) => ({
+  v: 1, docId: 'marks', title: 'Marks', template: 'desk-research', rev: 3, ...extra,
+  blocks: [
+    { id: 'm-h', type: 'heading', level: 2, text: 'Part one', tags: [] },
+    { id: 'm-s1', type: 'heading', level: 3, eyebrow: 'First', text: 'What Claude changed', tags: [] },
+    { id: 'm-c', type: 'para', text: 'Claude rewrote this sentence.', tags: [], author: 'claude',
+      touched: { rev: 3, by: 'claude', spans: ['rewrote'], what: 'Said who rewrote it.' } },
+    { id: 'm-c2', type: 'para', text: 'A second change, no description.', tags: [], author: 'claude', touched: { rev: 3, by: 'claude' } },
+    { id: 'm-s2', type: 'heading', level: 3, eyebrow: 'Second', text: 'What the reader changed', tags: [] },
+    { id: 'm-p', type: 'para', text: 'Original text here.', tags: [], author: 'claude' },
+    { id: 'm-q', type: 'para', text: 'Second paragraph.', tags: [], author: 'claude' },
+    { id: 'm-t', type: 'table', head: ['#', 'What', 'Setting'], rows: [['S-01', 'A row', '`a.long_setting`'], ['S-02', 'Another', 'x']], tags: [] }
+  ]
+});
+const touchedOf = (env, id) => env.model().blocks.find((b) => b.id === id).touched;
+const editPara = async (env, id, text) => {
+  blockEl(env.d, id).querySelector('p').click();
+  await settle();
+  commitEdit(env, id, text);
+  await settle();
+};
+
+console.log('\nthe reader’s mark: a block back to what was loaded carries none');
+{
+  const e = boot(wrap(buildBody(deskDoc()), 'Marks'), { page: true });
+  await settle();
+  e.w.__la.debounce(20);
+
+  await editPara(e, 'm-p', 'Changed text here.');
+  eq('an edit marks the block as the reader’s', touchedOf(e, 'm-p').by, 'viewer');
+  eq('and the page shows it', blockEl(e.d, 'm-p').dataset.touched, 'viewer');
+
+  /* the reported case: the reader takes the change back by hand */
+  await editPara(e, 'm-p', 'Original text here.');
+  ok('typing the text back removes the mark', touchedOf(e, 'm-p') === undefined, JSON.stringify(touchedOf(e, 'm-p')));
+  ok('and the page stops showing it', blockEl(e.d, 'm-p').dataset.touched === undefined);
+  eq('the block is Claude’s again, as it was loaded', e.model().blocks.find((b) => b.id === 'm-p').author, 'claude');
+
+  /* the same after the edit was autosaved, by the Undo button this time */
+  await editPara(e, 'm-p', 'Changed once more.');
+  await new Promise((r) => setTimeout(r, 120));
+  ok('the edit was saved with its mark', e.published.length > 0 && touchedOf(e, 'm-p').by === 'viewer');
+  e.w.__la.undo();
+  await settle();
+  ok('undo after a save removes the mark', touchedOf(e, 'm-p') === undefined);
+  e.w.__la.redo();
+  await settle();
+  eq('redo puts the mark back, with its words', JSON.stringify(touchedOf(e, 'm-p').spans), JSON.stringify(['Changed once more.']));
+  e.w.__la.undo();
+  await settle();
+
+  /* Claude's mark is replaced by the reader's edit, and comes back with the text */
+  await editPara(e, 'm-c', 'The reader rewrote this sentence.');
+  eq('editing a block Claude changed makes the mark the reader’s', touchedOf(e, 'm-c').by, 'viewer');
+  await editPara(e, 'm-c', 'Claude rewrote this sentence.');
+  eq('typing it back restores Claude’s mark, never drops it', touchedOf(e, 'm-c').by, 'claude');
+  eq('with its description', touchedOf(e, 'm-c').what, 'Said who rewrote it.');
+  eq('and its words', JSON.stringify(touchedOf(e, 'm-c').spans), JSON.stringify(['rewrote']));
+
+  /* an undo of a LATER op must not cost an earlier block its marked words */
+  await editPara(e, 'm-p', 'Edited text here.');
+  await editPara(e, 'm-q', 'Second paragraph, edited.');
+  e.w.__la.undo();
+  await settle();
+  ok('undoing the second edit clears only its own mark', touchedOf(e, 'm-q') === undefined && touchedOf(e, 'm-p').by === 'viewer');
+  eq('and the first keeps its words', JSON.stringify(touchedOf(e, 'm-p').spans), JSON.stringify(['Edited']));
+  e.w.__la.undo();
+  await settle();
+
+  /* a move changes nothing inside the block, so the mark has to remember it */
+  e.w.__la.moveTo('m-q', e.model().blocks.findIndex((b) => b.id === 'm-p'));
+  await settle();
+  ok('a moved block keeps its mark, and says it was moved', touchedOf(e, 'm-q') && touchedOf(e, 'm-q').moved === true);
+  e.w.__la.undo();
+  await settle();
+  ok('and undo takes that back too', touchedOf(e, 'm-q') === undefined);
+}
+
+console.log('\nchange rails: what changed on hover, read state for a marked copy, the reader’s own bar');
+{
+  const e = boot(wrap(buildBody(deskDoc()), 'Marks'), { page: true });
+  await settle();
+  const rail = (env, id) => env.d.querySelector(`[data-block-id="${id}"] > .chg-rail`);
+  ok('Claude’s rail says what changed, then how to mark it read',
+    rail(e, 'm-c').title === 'Said who rewrote it.\nClick when read', rail(e, 'm-c').title);
+  eq('a mark with no description keeps the plain text', rail(e, 'm-c2').title, 'Changed in the last round. Click when read');
+  eq('the side navigation lists the descriptions of a section',
+    e.d.querySelector('.sn-item.hot').getAttribute('title'), 'Said who rewrote it.');
+
+  await editPara(e, 'm-p', 'Changed text here.');
+  const mine = rail(e, 'm-p');
+  ok('the reader’s own change gets a bar', !!mine && mine.classList.contains('mine'));
+  ok('which is not a button', mine.tagName !== 'BUTTON');
+  eq('and says whose it is', mine.title, 'Edited by you since the last round');
+  ok('its section is marked apart from Claude’s', !!e.d.querySelector('.sn-item.mine:not(.hot)') && !!e.d.querySelector('.sn-item.hot:not(.mine)'));
+  eq('the group counts the reader’s sections in a badge of their own', e.d.querySelector('.sn-count-mine').textContent, '1');
+  eq('beside Claude’s count, which is unchanged', e.d.querySelector('.sn-count').textContent, '1');
+  eq('the Changed filter still counts Claude’s only', e.d.querySelector('[data-sn="hot"]').textContent, 'Changed (1)');
+
+  /* a copy published with its marks on: the same rail, read state on the screen only */
+  const pm = deskDoc({ publicMarks: true });
+  pm.blocks.find((b) => b.id === 'm-q').touched = { rev: 4, by: 'viewer' };
+  const r = boot(wrap(buildBody(pm), 'Marks'), { use: async () => null });
+  await settle();
+  const rr = () => r.d.querySelector('#chg-m-c > .chg-rail');
+  ok('a reader of a marked copy gets the rail', !!rr() && rr().tagName === 'BUTTON');
+  eq('with the description', rr().title, 'Said who rewrote it.\nClick when read');
+  const before = JSON.stringify(r.model());
+  rr().click();
+  ok('clicking it marks the block read', r.d.getElementById('chg-m-c').classList.contains('chg-read') && rr().getAttribute('aria-pressed') === 'true');
+  eq('the read state is kept on the reader’s screen', r.w.localStorage.getItem('la-read:marks'), JSON.stringify({ 'm-c': 3 }));
+  eq('and never in the model', JSON.stringify(r.model()), before);
+  eq('the section still counts while another change in it is unread', r.d.querySelector('[data-sn="hot"]').textContent, 'Changed (1)');
+  r.d.querySelector('#chg-m-c2 > .chg-rail').click();
+  eq('and stops once every change in it is read', r.d.querySelector('[data-sn="hot"]').textContent, 'Changed (0)');
+  const rm = r.d.querySelector('#chg-m-q > .chg-rail.mine');
+  ok('an edit by the author shows there too, with nothing to click', !!rm && rm.tagName !== 'BUTTON');
+  eq('and does not call the reader "you"', rm.title, 'Edited since the last round');
+  ok('nothing that edits reaches that reader', !r.d.querySelector('.row-x, .la-handle, .la-acts, #la-bar'));
+  ok('while the writer still removes a row from the row', e.d.querySelectorAll('.row-x').length === 2);
+
+  /* an ordinary reader's page carries no rail at all */
+  const plain = boot(wrap(buildBody(deskDoc()), 'Marks'), { use: async () => null });
+  await settle();
+  ok('a page without publicMarks gets no rail', !plain.d.querySelector('.chg-rail'));
+  ok('and no badge for the reader’s edits', !plain.d.querySelector('.sn-count-mine, .sn-item.mine'));
+
+  ok('a point id in a cell is kept on one line', e.d.querySelector('[data-block-id="m-t"] tbody td').classList.contains('pid'));
+}
+
+console.log('\nbrand: the logo and the company name are the document’s, not the runtime’s');
+{
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg>';
+  for (const template of ['desk-research', 'house', 'brief']) {
+    const bare = boot(wrap(buildBody(deskDoc({ template, component: 'Spec' })), 'Marks'), { use: async () => null });
+    await settle();
+    const bar = bare.d.querySelector('.topbar .brand');
+    eq(`${template}: with no brand the top bar is the kind of document alone`, bar.textContent.trim(), 'Spec');
+    ok(`${template}: no dot, no separator, no logo`, !bar.querySelector('.dot, .sep') && !bare.d.querySelector('.logo'));
+    ok(`${template}: and no company name anywhere on the page`, !/Verbolia/.test(bare.d.getElementById('la-root').innerHTML));
+
+    const named = boot(wrap(buildBody(deskDoc({ template, component: 'Spec', brand: { name: 'Acme', wordmark: svg } })), 'Marks'), { use: async () => null });
+    await settle();
+    eq(`${template}: a brand puts its name before the kind of document`,
+      named.d.querySelector('.topbar .brand').textContent.replace(/\s+/g, ' ').trim(), 'Acme / Spec');
+    ok(`${template}: with the dot`, !!named.d.querySelector('.topbar .brand .dot'));
+    if (template === 'desk-research') {
+      const logo = named.d.querySelector('header.top .logo');
+      ok('desk-research: the wordmark is drawn in the header, inline', !!logo && !!logo.querySelector('svg path'));
+      eq('desk-research: and named for a screen reader', logo.getAttribute('aria-label'), 'Acme');
+    }
+  }
+  const evil = boot(wrap(buildBody(deskDoc({ brand: { name: 'Acme', wordmark: '<svg onload="x()"></svg>' } })), 'Marks'), { use: async () => null });
+  await settle();
+  ok('a wordmark that carries script is not drawn', !evil.d.querySelector('.logo'));
+  ok('the runtime ships no wordmark of its own', !/DK_LOGO|data:image\/svg\+xml/.test(readFileSync(new URL('./la-runtime.js', import.meta.url), 'utf8')));
+
+  /* --brand puts it into the built model, and leaves the source alone */
+  const dir = mkdtempSync(join(tmpdir(), 'la-brand-'));
+  try {
+    const src = join(dir, 'doc.json'), brandFile = join(dir, 'brand.json'), out = join(dir, 'out.html');
+    const source = JSON.stringify(deskDoc(), null, 2);
+    writeFileSync(src, source);
+    writeFileSync(brandFile, JSON.stringify({ name: 'Acme', wordmark: svg, somethingElse: 1 }));
+    const build = fileURLToPath(new URL('./build.mjs', import.meta.url));
+    execFileSync(process.execPath, [build, 'build', src, out, '--brand', brandFile], { stdio: 'pipe' });
+    eq('build --brand: the built model carries the brand', JSON.stringify(extractModel(readFileSync(out, 'utf8')).brand), JSON.stringify({ name: 'Acme', wordmark: svg }));
+    eq('build --brand: the source document is not written', readFileSync(src, 'utf8'), source);
+    execFileSync(process.execPath, [build, 'build', src, out], { stdio: 'pipe' });
+    ok('build without it: no brand in the model', extractModel(readFileSync(out, 'utf8')).brand === undefined);
+    execFileSync(process.execPath, [build, 'shell', '--brand', brandFile, src, join(dir, 'shell')], { stdio: 'pipe' });
+    ok('shell --brand: the model file carries it, wherever the option is typed', /"name": "Acme"/.test(readFileSync(join(dir, 'shell', 'model.js'), 'utf8')));
+
+    /* mark-changes: a description is given, or carried, never invented */
+    const prev = deskDoc(), next = deskDoc();
+    next.blocks.find((b) => b.id === 'm-c').text = 'Claude rewrote this sentence again.';
+    next.blocks.find((b) => b.id === 'm-p').text = 'Original text, reworded.';
+    const pp = join(dir, 'prev.json'), np = join(dir, 'next.json'), wp = join(dir, 'what.json');
+    writeFileSync(pp, JSON.stringify(prev)); writeFileSync(np, JSON.stringify(next));
+    writeFileSync(wp, JSON.stringify({ 'm-p': 'Reworded the opening.' }));
+    execFileSync(process.execPath, [fileURLToPath(new URL('./mark-changes.mjs', import.meta.url)), pp, np, '--rev', '4', '--what', wp], { stdio: 'pipe' });
+    const after = JSON.parse(readFileSync(np, 'utf8')).blocks;
+    eq('mark-changes --what: the sentence lands on the block it names', after.find((b) => b.id === 'm-p').touched.what, 'Reworded the opening.');
+    eq('mark-changes: a description the model carried survives the re-mark', after.find((b) => b.id === 'm-c').touched.what, 'Said who rewrote it.');
+    ok('mark-changes: a block whose mark is cleared loses it with the mark', after.find((b) => b.id === 'm-c2').touched === undefined);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `\n${failed} failing\n` : '\nall green\n');

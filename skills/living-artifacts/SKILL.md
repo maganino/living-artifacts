@@ -463,6 +463,10 @@ than quietly ignoring it.
 
 ## Publishing a read-only copy
 
+A read-only page whose model has `publicMarks: true` gives its readers the
+desk-research change rails as well: the description on hover, and a click to
+mark a block as read, kept in that reader's browser and never in the model.
+
 `Publish` in the bar cuts a copy of the current revision: the read-mode page
 with no editor, the change marks turned on for its readers, and a changelog at
 the top listing every changed block as a link to it. It saves to the reader's
@@ -515,6 +519,25 @@ yourself on blocks *you* change in a regeneration, so the reader can find your
 edits the same way you find theirs. Never accumulate marks across rounds — the
 question is always "what changed since I last looked."
 
+**Say what changed, in one sentence per block.** `touched.what` is shown when
+the reader hovers the change rail, and the side navigation lists the sentences
+of a section. Write what moved and why it matters to the reader ("Split the
+limit into a soft and a hard one"), not that something moved. A diff cannot
+write it, so pass the sentences to the script:
+
+```sh
+node "$LA/runtime/mark-changes.mjs" <last-seen>.json <doc>.json --rev <n> --what what.json
+# what.json: { "<block id>": "one short sentence", … }
+```
+
+A `what` already on a block is kept when the block is re-marked, and the file
+wins where both exist. The script names any id in the file that got no mark.
+
+**The reader's mark clears itself.** A block the reader edits and then puts
+back, by undo or by typing the old text, drops its amber mark, and gets back
+the purple one if it had yours. Do not read an unmarked block as untouched by
+the round: read the journal.
+
 ## This runtime is the template
 
 There is no per-document HTML template to copy, and that is deliberate. A
@@ -563,12 +586,25 @@ node "$LA/runtime/build.mjs" brand          # resolves the repo from its skill s
 node "$LA/runtime/build.mjs" brand <path>   # or point at it
 ```
 
-which also rewrites the wordmark constants in `la-runtime.js` from the brand's
-own `logos/svg`. **Never edit `runtime/brand/` by hand**: edit the brand repo
+**Never edit `runtime/brand/` by hand**: edit the brand repo
 and run the command again. The runtime inlines its stylesheet into every
 document, so it cannot link to the brand at render time — the copy is
 unavoidable, which is exactly why it is generated and stamped rather than
 pasted.
+
+**The logo and the company name are not in the runtime.** They come from the
+document: `model.brand = { name, wordmark }`, where `wordmark` is the markup of
+one SVG. Build with the brand file to get them:
+
+```sh
+node "$LA/runtime/build.mjs" shell <doc>.json <outdir> --brand <path>/brand.json
+node "$LA/runtime/build.mjs" build <doc>.json <out>.html --brand <path>/brand.json
+```
+
+`--brand` puts the object into the built model and never writes the source
+`.doc.json`. Without it a page has no logo, no company name, and a top bar that
+holds the kind of document alone. The colours, the type and the icons are still
+the theme in both cases. The brand file is kept outside this repo.
 
 Everything downstream reads those tokens. `la-style.css` maps the runtime's
 roles onto them; `desk.css` consumes the semantic layer. If a document needs a
@@ -755,7 +791,8 @@ Two differences worth knowing:
 
 A second read-mode layout, for research and analysis pages rather than
 specifications: one long page, no tabs, a sticky nav with a scroll-spy
-underline, the Verbolia wordmark in the header, stat tiles, charts and a
+underline, the wordmark of `model.brand` in the header when the document has
+one, stat tiles, charts and a
 grouped inventory table. Select it with `"template": "desk-research"` on the
 model. The house (PRD) layout stays the default. Added 24 September 2026 from
 the vpage-triage desk-research pages; lives in `runtime/desk.css` and the
