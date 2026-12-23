@@ -1,6 +1,6 @@
 # Document templates
 
-A **layout** says how a page is drawn — `house`, `desk-research`, `brief`. It
+A **layout** says how a page is drawn — `house`, `desk-research`, `brief`, `spec`. It
 lives in `runtime/` and this repo owns it.
 
 A **document template** says which sections a document has, what each one is

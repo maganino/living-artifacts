@@ -67,7 +67,13 @@ later round. Never renumber, never reuse a dead id.
                            // recommendation falls back to a ring.
   "icon": "sitemap",       // HEADINGS and CALLOUTS: one of the brand icons, drawn
                            // beside the title. Validated at build time, and only
-                           // the icons a document names travel with it.
+                           // the icons a document names travel with it. In the
+                           // `spec` layout a level-2 or level-3 heading draws it
+                           // in the square that opens the part or the section.
+  "accent": "green",       // LEVEL-2 HEADINGS, `spec` layout only: the part's
+                           // accent, one of orange, green, yellow, red, grey.
+                           // Left out, parts take orange, green, yellow, red
+                           // in turn. Any other value fails the build.
   "touched": { "rev": 7, "by": "viewer" }          // amber until Claude's next rebuild
   // or, when Claude answered a note:
   // "touched": { "rev": 8, "by": "claude", "spans": ["calendar weeks"] }
@@ -137,6 +143,16 @@ hovering or focusing the pill shows it at once. It is reference for whoever
 fills the section, not reading matter once the section is written. A heading
 with an `info` and no `badge` still prints it as a paragraph. Asked for by Mina
 on 9 December 2026, on the first PRD he read with all eleven descriptions open.
+
+**`accent` and `icon` in the `spec` layout.** A level-2 heading is a part and
+may name its `accent`: `orange`, `green`, `yellow`, `red` or `grey`. The part's
+band, the squares of its sections and its bar in the side navigation take that
+colour. With no `accent`, parts take orange, green, yellow, red in turn, by
+their order. `icon` on a level-2 heading is drawn in the band, and on a level-3
+heading in the square that opens the section. A part with no icon shows its
+number and a section with no icon shows the first letter of its name. The other
+layouts ignore `accent`. In the same layout a table's `pillTones` may give a
+value the tone `strong`, a black pill.
 
 **An empty section keeps its heading.** A section with no blocks renders a `<>`
 placeholder; clicking it starts a block there, ready to type. That is the point:

@@ -228,10 +228,17 @@
       if (m) define(m[1], h.parentNode, m[2], null);
     });
 
+    /* spec: an item that opens with its id defines it, like a table row does */
+    [].forEach.call(wrap.querySelectorAll('.idlist > li.has-id'), function (li) {
+      var p = li.querySelector('.idpill'), tx = li.querySelector('.idtext');
+      var t = p ? (p.textContent || '').trim() : '';
+      if (ID.test(t)) define(t, li, tx ? tx.textContent : '', p);
+    });
+
     /* the folded register */
     var regs = [].filter.call(wrap.querySelectorAll('.group'), function (g) {
-      var h = g.querySelector('.group-head');
-      return h && /\b(decisions?|questions?|register)\b/i.test(h.textContent || '');
+      var h = g.querySelector('.group-head'), nm = h && (h.querySelector('.pb-name') || h);
+      return nm && /\b(decisions?|questions?|register)\b/i.test(nm.textContent || '');
     });
     function setReg(on) {
       regOpen = on;
@@ -317,19 +324,25 @@
     var read = readMarks();
     function recount() {
       var side = house.querySelector('.sidenav'); if (!side) return;
-      var total = 0;
-      [].forEach.call(side.querySelectorAll('.sn-group'), function (g) {
+      var total = 0, bands = wrap.querySelectorAll('.group');
+      [].forEach.call(side.querySelectorAll('.sn-group'), function (g, gi) {
         var n = 0;
         [].forEach.call(g.querySelectorAll('.sn-item'), function (li) {
           var a = li.querySelector('a'), sec = a && document.getElementById(a.getAttribute('href').slice(1));
           var hot = !!(sec && sec.querySelector('[data-touched="claude"]:not(.chg-read)'));
           li.classList.toggle('hot', hot); if (hot) n++;
+          /* spec: the section says so itself */
+          var sc = sec && sec.querySelector('.sec-chg'); if (sc) sc.hidden = !hot;
         });
         var c = g.querySelector('.sn-count');
         if (c) { c.textContent = n; c.hidden = !n; }
+        /* spec: the part's band counts the same sections */
+        var pc = bands[gi] && bands[gi].querySelector('.pb-chg');
+        if (pc) { pc.textContent = n + ' changed'; pc.hidden = !n; }
         total += n;
       });
       var hb = side.querySelector('[data-sn="hot"]'); if (hb) hb.textContent = 'Changed (' + total + ')';
+      var sm = wrap.querySelector('.sp-sum .sp-chg'); if (sm) { sm.textContent = total + ' changed'; sm.hidden = !total; }
     }
     touchedNodes.forEach(function (node) {
       var id = node.getAttribute('data-block-id'), b = model.blocks[blockIndex(id)];
@@ -3450,13 +3463,14 @@
     if (v === 'decision') return dkDecision(b);
     if (v === 'warning' || v === 'excluded') return '<div class="blind"><h3>' + icon(b.icon, 'la-icon-head') + rText(b, title) + '</h3>' + dkParas(b, b.text) + '</div>';
     if (/not part of/i.test(title) || /^round/i.test(title)) return '<div class="roundnote"><h3>' + rText(b, title) + '</h3>' + dkParas(b, b.text) + '</div>';
-    return '<div class="notebox">' + (title ? '<h3>' + icon(b.icon, 'la-icon-head') + rText(b, title) + '</h3>' : '') + dkParas(b, b.text) + '</div>';
+    return '<div class="notebox' + (isSpec() && v === 'ok' ? ' ok' : '') + '">' + (title ? '<h3>' + icon(b.icon, 'la-icon-head') + rText(b, title) + '</h3>' : '') + dkParas(b, b.text) + '</div>';
   }
   function dkBlock(b, eb) {
     if (b.type === 'table') return wrapBlk(b, dkTable(b));
     if (b.type === 'callout') return wrapBlk(b, dkCallout(b));
     if (b.type === 'list' && b.ordered && eb.indexOf('recommendation') === 0) return wrapBlk(b, '<div class="rec-box">' + rBlockInner(b) + '</div>');
     if (b.type === 'list' && eb.indexOf('source') === 0) return wrapBlk(b, '<div class="foot">' + rBlockInner(b) + '</div>');
+    if (b.type === 'list' && isSpec()) return wrapBlk(b, spList(b));
     if (b.type === 'heading') return wrapBlk(b, '<div class="sub-head" id="' + esc(b.id) + '"><h3>' + rText(b, b.text || '') + '</h3></div>');
     if (b.type === 'para' && /^\*\*[^*]+\*\*/.test(String(b.text || '')) && eb.indexOf('legend') === -1 && /^\*\*(tier|effort|in skill)/i.test(String(b.text || ''))) return wrapBlk(b, '<p class="legend">' + rText(b, b.text) + '</p>');
     return rBlock(b);
@@ -3479,9 +3493,102 @@
     if (sec.eyebrow || sec.claim) {
       var hot = /added|corrected|round|new in/i.test(sec.eyebrow) ? ' hot' : '';
       var info = sec.block && sec.block.info ? '<p class="note">' + inline(sec.block.info) + '</p>' : '';
-      head = wrapBlk(sec.block, '<div class="sec-head">' + (sec.eyebrow ? '<p class="eyebrow' + hot + '">' + esc(sec.eyebrow) + '</p>' : '') + (sec.claim ? '<h2>' + rText(sec.block, sec.claim) + '</h2>' : '') + info + '</div>', 'la-sechead');
+      var words = (sec.eyebrow ? '<p class="eyebrow' + hot + '">' + esc(sec.eyebrow) + '</p>' : '') + (sec.claim ? '<h2>' + rText(sec.block, sec.claim) + '</h2>' : '') + info;
+      /* spec: the section opens with its icon in the part's accent, and says
+         itself when Claude changed something in it */
+      if (isSpec()) words = spSquare(sec.block, spInitial(sec.claim || sec.eyebrow), 'sec-sq') + '<div class="sec-tx">' + words + '</div>'
+        + '<span class="sec-chg"' + (spSecHot(sec, latestClaudeRev()) ? '' : ' hidden') + '>Changed</span>';
+      head = wrapBlk(sec.block, '<div class="sec-head">' + words + '</div>', 'la-sechead');
     }
     return '<section id="' + esc(tabId + '-' + sec.id) + '">' + (sec.bid ? '<span id="' + esc(sec.bid) + '"></span>' : '') + head + dkBody(sec).join('\n') + '</section>';
+  }
+  /* ------------------------------------------------------------- spec ----
+     A fourth read-mode layout, selected by `template: "spec"`: the
+     desk-research page and everything it does, drawn so that a reader tells
+     the components apart by their shape. It renders through the functions
+     above; what differs is here and in spec.css. Each part (level 2) takes one
+     accent and opens with a black band, each section (level 3) opens with its
+     icon in a square of that accent, an item that starts with its id shows the
+     id as a pill, and the page says under its title how many parts it has,
+     how many changed and how many decisions are open. Asked for by Mina on
+     23 December 2026: "no colors, no clear sections, no differentiation
+     between the different components of the section". */
+  function isSpec() { return model.template === 'spec'; }
+  var SP_CYCLE = ['orange', 'green', 'yellow', 'red'];
+  var SP_ACCENTS = { orange: 1, green: 1, yellow: 1, red: 1, grey: 1 };
+  /* the accent a part names, else the next of four by the part's position */
+  function spAccent(tab, ti) {
+    var a = String((tab.block && tab.block.accent) || '').trim().toLowerCase();
+    if (a === 'gray') a = 'grey';
+    return SP_ACCENTS[a] ? a : SP_CYCLE[ti % SP_CYCLE.length];
+  }
+  /* The square that opens a part or a section: the heading's icon, else the
+     fallback (a number, a first letter), so it is never empty. */
+  function spSquare(b, fallback, cls) {
+    var svg = b ? icon(b.icon) : '';
+    return '<span class="' + cls + (svg ? ' has-icon' : '') + '" aria-hidden="true">' + (svg || esc(fallback)) + '</span>';
+  }
+  function spInitial(s) {
+    var m = String(s || '').match(/[A-Za-z0-9\u00C0-\u024F]/);
+    return m ? m[0].toUpperCase() : '#';
+  }
+  function spSecHot(s, last) {
+    return last > 0 && (s.block ? [s.block] : []).concat(s.blocks).some(function (b) { return b.touched && b.touched.by === 'claude' && b.touched.rev >= last; });
+  }
+  function spOpenDecision(b) {
+    return b.type === 'callout' && b.variant === 'decision' && !b.decision && !/\b(decided|answered|closed)\b/i.test(String(b.title || ''));
+  }
+  /* What a part holds: the sections the side navigation lists, how many of
+     them Claude changed in the last round, and the decisions with no answer. */
+  function spPart(t) {
+    var last = latestClaudeRev(), c = { n: 0, changed: 0, open: 0 };
+    t.sections.forEach(function (s) {
+      if (s.internal && !pageEdit) return;
+      if (s.eyebrow || s.claim) { c.n++; if (spSecHot(s, last)) c.changed++; }
+      s.blocks.forEach(function (b) { if (spOpenDecision(b)) c.open++; });
+    });
+    return c;
+  }
+  function spPlural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function spBand(t, ti) {
+    var c = spPart(t);
+    return wrapBlk(t.block, '<div class="group-head part-band"><span id="' + esc(t.bid) + '"></span>'
+      + spSquare(t.block, String(ti + 1), 'pb-sq')
+      + '<span class="pb-name">' + rText(t.block, t.label) + '</span>'
+      + '<span class="pb-meta"><span>' + spPlural(c.n, 'section') + '</span>'
+      + '<span class="pb-chg"' + (c.changed ? '' : ' hidden') + '>' + c.changed + ' changed</span>'
+      + (c.open ? '<span class="pb-open">' + spPlural(c.open, 'open decision') + '</span>' : '') + '</span></div>');
+  }
+  /* the state of the page in one row, under its title */
+  function spSummary(tabs) {
+    var changed = 0, open = 0;
+    tabs.forEach(function (t) { var c = spPart(t); changed += c.changed; open += c.open; });
+    return '<div class="sp-sum"><span class="sp-parts">' + spPlural(tabs.length, 'part') + '</span>'
+      + '<span class="sp-chg"' + (changed ? '' : ' hidden') + '>' + changed + ' changed</span>'
+      + (open ? '<span class="sp-open">' + spPlural(open, 'open decision') + '</span>' : '') + '</div>';
+  }
+  /* A list whose items open with a bold id (**U-01**, **P-12**) shows the id
+     as a pill, and a short parenthesis right after it ("(priority 1)") as a
+     tag beside it. Two to four such items, all long, are cards side by side;
+     anything else is rows. A list with no id is the plain list. The pill is
+     cut out of the rendered item, so the change marks on the rest stay. */
+  var SP_ID = /^((?:<mark[^>]*>)?)<strong>([A-Z]{1,3}-\d+)<\/strong>\s*/;
+  function spList(b) {
+    var items = b.items || [], ids = 0, long = 0;
+    var lis = items.map(function (it) {
+      var html = rText(b, it), m = html.match(SP_ID);
+      if (!m) return '<li>' + html + '</li>';
+      ids++; if (String(it).length > 130) long++;
+      var rest = html.slice(m[0].length), tag = '';
+      var tm = m[1] ? null : rest.match(/^\(([^()<>]{1,24})\)\s*/);
+      if (tm) { tag = '<span class="idtag">' + tm[1] + '</span>'; rest = rest.slice(tm[0].length); }
+      return '<li class="has-id"><span class="idhead"><span class="idpill">' + m[2] + '</span>' + tag + '</span>'
+        + '<span class="idtext">' + m[1] + rest + '</span></li>';
+    });
+    if (!ids) return rBlockInner(b);
+    var cards = ids === items.length && ids >= 2 && ids <= 4 && long === ids;
+    var tag = b.ordered ? 'ol' : 'ul';
+    return '<' + tag + ' class="list idlist' + (cards ? ' cards' : '') + '">' + lis.join('') + '</' + tag + '>';
   }
   function knownTemplates() { return Object.keys(TEMPLATES); }
   /* The side navigation of a desk-research page: every group (level 2) with
@@ -3498,7 +3605,7 @@
      follows the reader: the group being read opens, the others close, and a
      group the reader opened by hand stays open. */
   function dkSideNav(tabs) {
-    var last = latestClaudeRev(), totalChanged = 0, totalSecs = 0;
+    var last = latestClaudeRev(), totalChanged = 0, totalSecs = 0, spec = isSpec();
     var groups = tabs.map(function (t, ti) {
       var secs = t.sections.filter(function (s) { return (s.eyebrow || s.claim) && !(s.internal && !pageEdit); });
       var changed = 0, edited = 0;
@@ -3518,14 +3625,15 @@
         totalSecs++;
         return '<li class="sn-item' + (hot ? ' hot' : '') + (mine ? ' mine' : '') + '"' + tip + ' data-sn-text="' + esc(((s.eyebrow || '') + ' ' + (s.claim || '')).toLowerCase()) + '">'
           + '<a href="#' + esc(t.id + '-' + s.id) + '">'
-          + (s.eyebrow ? '<span class="sn-title">' + esc(s.eyebrow) + '</span>' : '')
+          /* spec lists a section by its name; its label shows only when it has no name */
+          + (s.eyebrow && !(spec && s.claim) ? '<span class="sn-title">' + esc(s.eyebrow) + '</span>' : '')
           + (s.claim ? '<span class="sn-sub">' + esc(s.claim) + '</span>' : '')
           + (dec.length ? '<span class="sn-tags">' + dec.map(function (d) { return '<i>' + esc(d) + '</i>'; }).join('') + '</span>' : '')
           + '</a></li>';
       }).join('');
       totalChanged += changed;
       var first = t.sections[0];
-      return '<li class="sn-group" data-sn-group="' + esc(t.id) + '">'
+      return '<li class="sn-group' + (spec ? ' ac-' + spAccent(t, ti) : '') + '" data-sn-group="' + esc(t.id) + '">'
         + '<div class="sn-ghead"><button type="button" class="sn-fold" aria-expanded="false" aria-label="Show or hide the sections of ' + esc(t.label) + '"><span class="sn-caret"></span></button>'
         + '<a class="sn-glabel" href="#' + esc(first ? t.id + '-' + first.id : t.id) + '"><span class="sn-num">' + (ti + 1) + '</span><span>' + esc(t.label.replace(/^\s*\d+\s*·\s*/, '')) + '</span></a>'
         + (changed ? '<span class="sn-count" title="Sections changed in the last round">' + changed + '</span>' : '')
@@ -3542,7 +3650,7 @@
       + '<ul class="sn-groups">' + groups + '</ul></aside>';
   }
   function readHtmlDesk() {
-    var split = rSplit(model.blocks), tabs = split.tabs, hero = split.hero;
+    var split = rSplit(model.blocks), tabs = split.tabs, hero = split.hero, spec = isSpec();
     var date = (model.updated || '').split('·').pop().trim() || prettyDate();
     var thesis = null, meta = null, needs = null, rest = [];
     hero.forEach(function (b) {
@@ -3554,6 +3662,7 @@
     var h = '<header class="top">'
       + brandMark()
       + '<p class="eyebrow">' + esc(model.component || 'Document') + ' · ' + esc(date) + '</p><h1>' + esc(model.title) + '</h1>'
+      + (spec ? spSummary(tabs) : '')
       + (thesis ? wrapBlk(thesis, '<p class="lede">' + rText(thesis, thesis.text) + '</p>') : '');
     if (meta) {
       var pairs = [[meta.head[0], meta.head[1], 'h1']].concat((meta.rows || []).filter(function (r) { return r.length > 1; }).map(function (r, ri) { return [r[0], r[1], 'r' + ri + 'c1']; }));
@@ -3564,8 +3673,9 @@
     h += '</header>';
     var nav = tabs.map(function (t) { var first = t.sections[0]; return '<a href="#' + esc(first ? t.id + '-' + first.id : t.id) + '">' + esc(t.label) + '</a>'; }).join('');
     var top = '<div class="topbar"><div class="wrap"><button type="button" class="sn-open" aria-label="Open contents">☰</button>' + rBrandBar() + '<nav class="sections">' + nav + '</nav></div></div>';
-    var body = tabs.map(function (t) {
-      return '<div class="group" id="' + esc(t.id) + '">' + wrapBlk(t.block, '<div class="group-head"><span id="' + esc(t.bid) + '"></span>' + rText(t.block, t.label) + '</div>')
+    var body = tabs.map(function (t, ti) {
+      return '<div class="group' + (spec ? ' ac-' + spAccent(t, ti) : '') + '" id="' + esc(t.id) + '">'
+        + (spec ? spBand(t, ti) : wrapBlk(t.block, '<div class="group-head"><span id="' + esc(t.bid) + '"></span>' + rText(t.block, t.label) + '</div>'))
         + t.sections.map(function (s) { return dkSection(s, t.id); }).join('\n') + '</div>';
     }).join('\n');
     return top + dkSideNav(tabs) + '<div class="wrap">' + h + body + '</div>';
@@ -3603,7 +3713,8 @@
   var TEMPLATES = {
     'house': { cls: '', render: null, note: 'the default: a tabbed spec or PRD' },
     'desk-research': { cls: 'desk', render: function () { return readHtmlDesk(); }, note: 'one long page, sticky nav, stat tiles and charts' },
-    'brief': { cls: 'brief', render: function () { return readHtmlBrief(); }, note: 'a one-pager: the house look, tabs unfolded into one page' }
+    'brief': { cls: 'brief', render: function () { return readHtmlBrief(); }, note: 'a one-pager: the house look, tabs unfolded into one page' },
+    'spec': { cls: 'desk spec', render: function () { return readHtmlDesk(); }, note: 'a PRD or spec as one long page: typed components, an icon per section, one accent per part' }
   };
   function template() { return TEMPLATES[model.template] || TEMPLATES.house; }
   function templateCls() { var c = template().cls; return c ? ' ' + c : ''; }

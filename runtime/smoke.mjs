@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { buildBody, extractModel, validate, validateTemplate, scaffold, documentIcons } from './build.mjs';
 
 let failed = 0;
@@ -1998,6 +1999,109 @@ console.log('\nbrand: the logo and the company name are the document’s, not th
     eq('mark-changes: a description the model carried survives the re-mark', after.find((b) => b.id === 'm-c').touched.what, 'Said who rewrote it.');
     ok('mark-changes: a block whose mark is cleared loses it with the mark', after.find((b) => b.id === 'm-c2').touched === undefined);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/* ------------------------------------------------------------------------- */
+console.log('\nthe spec layout: the desk page, its components told apart by shape');
+{
+  const specDoc = (extra = {}) => ({
+    v: 1, docId: 'spec', title: 'Unused seats', component: 'Product spec', updated: 'Round 1 · 2026-12-23', template: 'spec', rev: 3, ...extra,
+    blocks: [
+      { id: 'p-lede', type: 'para', text: 'Admins pay for seats nobody uses.', tags: [] },
+      { id: 'p-h1', type: 'heading', level: 2, text: 'Discovery', icon: 'magnifying-glass', tags: [] },
+      { id: 'p-s1', type: 'heading', level: 3, eyebrow: 'Problem', text: 'The figures', icon: 'alert', tags: [] },
+      { id: 'p-st', type: 'table', variant: 'stats', head: ['Value', 'Label', 'Tone'], rows: [['38', 'customers above 50 seats', 'mute'], ['11', 'seat requests', 'no']], tags: [],
+        touched: { rev: 3, by: 'claude', what: 'New figures.' } },
+      { id: 'p-s2', type: 'heading', level: 3, eyebrow: 'Use cases', text: 'What they can do', tags: [] },
+      { id: 'p-l', type: 'list', tags: [], items: [
+        '**U-01** (priority 1) A workspace admin asks which seats of a team are unused over the last 90 days, and gets the members with their last activity date, oldest first.',
+        '**U-02** (priority 1) A workspace admin asks to release several unused seats at once, and gets them freed at the next renewal, with a way to undo before then.'] },
+      { id: 'p-l2', type: 'list', items: ['**R-01** Absence of data is never shown as non-use.', 'An item with no id.'], tags: [] },
+      { id: 'p-h2', type: 'heading', level: 2, text: 'Epic', accent: 'grey', tags: [] },
+      { id: 'p-s3', type: 'heading', level: 3, eyebrow: 'Delivery breakdown', text: 'Stories', icon: 'workflow', tags: [] },
+      { id: 'p-t', type: 'table', head: ['Ticket', 'Kind', 'What', 'Ready'], tags: [],
+        rows: [['S-01', 'LONG', 'The seat usage view', 'Ready'], ['S-02', 'SHORT', 'Releasing seats', 'Open: Q-02']],
+        pillCols: ['Kind', 'Ready'], pillTones: { Ready: 'ok', 'Open: Q-02': 'part', LONG: 'strong' } },
+      { id: 'p-d', type: 'callout', variant: 'decision', tags: [], title: 'Q-02 · When does a released seat stop being invoiced? Open.',
+        text: '**Options:** (a) At the next renewal (b) Prorated at once\n\n**Recommendation:** (a) At the next renewal' },
+      { id: 'p-w', type: 'callout', variant: 'warning', title: 'Careful', text: 'A warning.', tags: [] },
+      { id: 'p-ok', type: 'callout', variant: 'ok', text: 'Gate passed.', tags: [] }
+    ]
+  });
+  eq('spec is a read-mode layout the validator knows', validate(specDoc()).length, 0);
+  const badAccent = specDoc(); badAccent.blocks[1].accent = '#ff00aa';
+  ok('an accent is a brand name, never a colour', validate(badAccent).some((e) => /accent/.test(e)));
+  eq('the icons its headings name travel with it', Object.keys(documentIcons(specDoc())).sort().join(), 'alert,magnifying-glass,workflow');
+
+  const r = boot(wrap(buildBody(specDoc()), 'Spec'), { use: async () => null });
+  await settle();
+  const house = r.d.querySelector('.house');
+  ok('it renders as the desk page with the spec look', house.classList.contains('desk') && house.classList.contains('spec'));
+  ok('the side navigation exists and is wired', !!r.d.querySelector('.sidenav') && house.classList.contains('has-side'));
+  const sn = [...r.d.querySelectorAll('.sn-group')];
+  eq('with one entry per part', sn.length, 2);
+  ok('a part with no accent takes the first of the cycle', sn[0].classList.contains('ac-orange'));
+  ok('a part that names its accent gets it, in the page and in the navigation',
+    sn[1].classList.contains('ac-grey') && r.d.querySelectorAll('.group')[1].classList.contains('ac-grey'));
+  eq('the navigation lists a section by its name', sn[0].querySelector('.sn-item .sn-sub').textContent, 'The figures');
+  ok('and still marks the one Claude changed', sn[0].querySelector('.sn-item').classList.contains('hot') && sn[0].querySelector('.sn-count').textContent === '1');
+
+  const heads = [...r.d.querySelectorAll('.sec-head')];
+  ok('a section with an icon draws it in the square', !!heads[0].querySelector('.sec-sq svg.la-icon'));
+  eq('a section without one shows the first letter of its name', heads[1].querySelector('.sec-sq').textContent, 'W');
+  ok('the label still sits over the name', heads[0].querySelector('.eyebrow').textContent === 'Problem' && heads[0].querySelector('h2').textContent === 'The figures');
+
+  const bands = [...r.d.querySelectorAll('.group-head.part-band')];
+  eq('each part opens with a band', bands.length, 2);
+  ok('a part with an icon shows it in the band', !!bands[0].querySelector('.pb-sq svg.la-icon'));
+  eq('a part without one shows its number', bands[1].querySelector('.pb-sq').textContent, '2');
+  eq('the band names the part', bands[1].querySelector('.pb-name').textContent, 'Epic');
+  ok('and counts its sections, its changes and its open decisions',
+    /^2 sections/.test(bands[0].querySelector('.pb-meta').textContent) && !bands[0].querySelector('.pb-chg').hidden
+    && bands[1].querySelector('.pb-chg').hidden && bands[1].querySelector('.pb-open').textContent === '1 open decision');
+  eq('the page says its state under the title',
+    [...r.d.querySelectorAll('.sp-sum > span:not([hidden])')].map((x) => x.textContent).join(' | '), '2 parts | 1 changed | 1 open decision');
+
+  const lists = [...r.d.querySelectorAll('.idlist')];
+  eq('an id at the start of a list item becomes a pill', lists[0].querySelector('.idpill').textContent, 'U-01');
+  ok('and is no longer repeated in the text', !/U-01/.test(lists[0].querySelector('.idtext').textContent));
+  eq('a short parenthesis after the id is a tag beside it', lists[0].querySelector('.idtag').textContent, 'priority 1');
+  ok('two long items with ids are cards', lists[0].classList.contains('cards'));
+  ok('a mixed list is rows, and an item with no id has no pill',
+    !lists[1].classList.contains('cards') && lists[1].querySelectorAll('.idpill').length === 1 && lists[1].children.length === 2);
+  eq('a stats table is still tiles', r.d.querySelectorAll('.counts .count').length, 2);
+  ok('a pill takes its tone from the table', !!r.d.querySelector('td .pill.strong') && !!r.d.querySelector('td .pill.ok'));
+  ok('an ok callout is told apart from a note', !!r.d.querySelector('.notebox.ok') && !!r.d.querySelector('.blind'));
+  ok('a reader sees the decision and cannot press it', !!r.d.querySelector('.decision .opt.rec') && !r.d.querySelector('.opts button'));
+
+  /* the writer: everything the desk page does still works here */
+  const w = boot(wrap(buildBody(specDoc()), 'Spec'), { page: true });
+  await settle();
+  ok('the writer gets a change rail on what Claude changed', !!blockEl(w.d, 'p-st').querySelector('button.chg-rail'));
+  ok('a part named for no register stays unfolded, whatever its band counts', !w.d.querySelector('.group.reg'));
+  [...w.d.querySelectorAll('.opts [data-opt]')].find((c) => c.dataset.opt === 'b').click();
+  await settle();
+  eq('a decision callout still records a decision', w.model().blocks.find((b) => b.id === 'p-d').decision, 'b');
+  eq('as a typed operation', w.ops().filter((o) => o.op === 'decide').pop().option, 'b');
+  ok('the chosen option is the filled one', w.d.querySelector('.opt.chosen').dataset.opt === 'b');
+  ok('and the page stops counting it as open', !w.d.querySelector('.sp-sum .sp-open') && !w.d.querySelector('.pb-open'));
+  w.d.querySelector('button.chg-rail').click();
+  await settle();
+  ok('reading a change takes it out of the band and of the summary',
+    w.d.querySelector('.pb-chg').hidden && w.d.querySelector('.sp-sum .sp-chg').hidden && w.d.querySelector('.sec-chg').hidden);
+
+  /* The same document as desk-research: nothing of the spec look, and the very
+     markup that layout drew before spec existed. The hash is of the reader's
+     page as it was on 23 December 2026, at 1e484c8. A deliberate change to the
+     desk-research render moves it: check the change, then replace the hash. */
+  const d = boot(wrap(buildBody(specDoc({ template: 'desk-research' })), 'Spec'), { use: async () => null });
+  await settle();
+  const dh = d.d.querySelector('.house');
+  eq('desk-research keeps its own root class', dh.className, 'house desk has-side');
+  ok('and draws none of the spec components', !dh.querySelector('.sec-sq, .part-band, .idpill, .sp-sum, .sec-chg, [class*="ac-"]'));
+  eq('desk-research output for the fixture is unchanged',
+    createHash('sha256').update(dh.className + '\n' + dh.innerHTML).digest('hex'),
+    '99d99600308d961b7c4ee3a15e1da2da20a7f8daad908598d94d5d181ad3c9a2');
 }
 
 console.log(failed ? `\n${failed} failing\n` : '\nall green\n');

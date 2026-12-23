@@ -1,0 +1,210 @@
+/* ---- spec template -------------------------------------------------------
+   The fourth read-mode layout: the desk-research page and everything it does,
+   drawn so that a reader tells the components apart by their shape ("Look C,
+   typed components", chosen by Mina on 23 December 2026). Selected by
+   `template: "spec"`; the root carries `house desk spec`, so every rule of
+   desk.css still applies and this file only restates what looks different.
+   Rules:
+     - one accent per part, a brand token, set as --ac on the part and on its
+       entry in the side navigation;
+     - an accent is a FILL with black on it, never the colour of text on white;
+     - no colour here is new: every value is a brand token or one of the
+       runtime's own (--changed, --amber). */
+/* the ground is white in the light theme; the dark theme keeps desk's own */
+.house.desk.spec { --ac: var(--core-orange); --sn-w: 264px; --ground: var(--bg-surface); }
+.house.desk.spec .ac-orange { --ac: var(--core-orange); }
+.house.desk.spec .ac-green { --ac: var(--core-green); }
+.house.desk.spec .ac-yellow { --ac: var(--core-yellow); }
+.house.desk.spec .ac-red { --ac: var(--core-red); }
+.house.desk.spec .ac-grey { --ac: var(--core-grey-500); }
+
+/* the head of the page, and its state in one row of pills */
+.house.desk.spec header.top { padding: 40px 0 30px; margin-bottom: 36px; }
+.house.desk.spec h1 { font-size: clamp(30px, 4.4vw, 40px); }
+.house.desk.spec .eyebrow { font-weight: 400; letter-spacing: .12em; color: var(--ink-3); }
+.house.desk.spec .eyebrow.hot { color: var(--ink); font-weight: 600; }
+.house.desk.spec .sp-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.house.desk.spec .sp-sum > span, .house.desk.spec .pb-chg, .house.desk.spec .pb-open, .house.desk.spec .sec-chg {
+  display: inline-block; padding: 3px 10px; border-radius: var(--r-full); font-size: 11px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; line-height: 1.5; }
+.house.desk.spec .sp-parts { background: var(--sunken); color: var(--ink); }
+.house.desk.spec .sp-chg, .house.desk.spec .pb-chg, .house.desk.spec .sec-chg { background: var(--changed); color: var(--surface); }
+.house.desk.spec .sp-open, .house.desk.spec .pb-open { background: var(--core-yellow); color: var(--core-black); }
+.house.desk.spec [hidden] { display: none !important; }
+.house.desk.spec .needs { border: 0; background: var(--sunken); }
+
+/* a part opens with a black band: its icon or its number in the accent, its
+   name, and what it holds */
+.house.desk.spec .group-head.part-band { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin: 0 0 30px; padding: 12px 18px 12px 12px; border: 1px solid var(--rule); border-radius: var(--r-md);
+  background: var(--core-black); color: var(--core-white);
+  font-size: 22px; font-weight: 300; letter-spacing: 0; text-transform: none; line-height: 1.25; }
+.house.desk.spec .group-head.part-band::after { content: none; }
+.house.desk.spec .pb-sq, .house.desk.spec .sec-sq { flex: none; width: 40px; height: 40px; border-radius: var(--r-sm);
+  background: var(--ac); color: var(--core-black); display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 700; line-height: 1; }
+.house.desk.spec .pb-sq .la-icon, .house.desk.spec .sec-sq .la-icon { width: 24px; height: 24px; }
+.house.desk.spec .pb-name { flex: 1; min-width: 0; }
+.house.desk.spec .pb-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--core-grey-300); }
+.house.desk.spec .group.reg .group-head.part-band { gap: 14px; }
+.house.desk.spec .part-band .reg-fold { margin-left: 0; background: transparent; color: var(--core-white); border-color: var(--core-grey-500); }
+.house.desk.spec .part-band .reg-fold:hover { border-color: var(--core-white); color: var(--core-white); }
+.house.desk.spec .part-band .reg-count { color: var(--core-grey-300); }
+.house.desk.spec .group + .group { margin-top: 64px; }
+
+/* a section opens with its icon in the part's accent, a label and its name */
+.house.desk.spec section { margin-bottom: 46px; }
+.house.desk.spec .sec-head { display: flex; flex-direction: row; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.house.desk.spec .la-blk.la-sechead { margin-bottom: 18px; }
+.house.desk.spec .la-blk.la-sechead > .sec-head { margin-bottom: 0; }
+.house.desk.spec .sec-head p { font-weight: 400; }
+/* desk gives a list no margin of its own, so one that follows a table or a
+   row of tiles on a reader's page sat against it */
+.house.desk.spec section > * + ul, .house.desk.spec section > * + ol { margin-top: 16px; }
+.house.desk.spec .sec-tx { flex: 1; min-width: 0; }
+.house.desk.spec .sec-head h2 { font-size: 24px; font-weight: 300; line-height: 1.25; letter-spacing: 0; margin: 1px 0 0; }
+.house.desk.spec .sec-head p.note { margin-top: 8px; }
+.house.desk.spec .sec-chg { align-self: center; flex: none; }
+
+/* tables: a frame, a header on the light grey, zebra rows */
+.house.desk.spec .tablewrap { border-color: var(--rule-2); }
+.house.desk.spec thead th { font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--ink-2); padding: 10px 14px; }
+.house.desk.spec tbody td { padding: 11px 14px; border-bottom-color: var(--rule-2); }
+.house.desk.spec tbody tr:nth-child(even):not(.grouprow) > td { background: color-mix(in srgb, var(--sunken) 55%, var(--surface)); }
+.house.desk.spec .grouprow td { font-size: 11px; letter-spacing: .08em; padding: 8px 14px; }
+.house.desk.spec td.pid { font-weight: 700; }
+.house.desk.spec .pill { padding: 3px 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+.house.desk.spec .pill.ok { background: var(--core-green); color: var(--core-black); }
+.house.desk.spec .pill.part { background: var(--core-yellow); color: var(--core-black); }
+.house.desk.spec .pill.no { background: var(--core-red); color: var(--core-black); }
+.house.desk.spec .pill.tier { background: var(--sunken); color: var(--ink); border: 0; }
+/* `strong` is a fifth tone a table may give a value in pillTones: the one that
+   has to stand out without being a judgement (LONG beside SHORT) */
+.house .pill.strong { background: var(--text-primary); color: var(--bg-surface); }
+.house.desk.spec .pill.strong { background: var(--ink); color: var(--ground); }
+
+/* stat tiles: a bar of the tone across the top, a big value */
+.house.desk.spec .counts { gap: 14px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.house.desk.spec .counts .count { --tone: var(--core-grey-500); border: 1px solid var(--rule-2); border-radius: var(--r-md);
+  padding: 20px 18px 14px; background: linear-gradient(to bottom, var(--tone) 6px, var(--surface) 6px); background-clip: padding-box; }
+.house.desk.spec .counts .count.ok { --tone: var(--core-green); }
+.house.desk.spec .counts .count.part { --tone: var(--core-yellow); }
+.house.desk.spec .counts .count.no { --tone: var(--core-red); }
+.house.desk.spec .counts .count.hot { --tone: var(--core-orange); }
+.house.desk.spec .count b { font-family: inherit; font-size: 32px; font-weight: 600; letter-spacing: 0; line-height: 1.2; }
+.house.desk.spec .count span { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--ink-2); margin-top: 2px; }
+
+/* a decision: an outlined card, its id on yellow, the options as pills */
+.house.desk.spec .decision { border: 2px solid var(--ink); border-radius: var(--r-md); padding: 16px 20px; box-shadow: none; }
+.house.desk.spec .decision .q { font-size: 14px; align-items: center; gap: 12px; margin-bottom: 0; }
+.house.desk.spec .decision .q b { font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 3px 10px;
+  border-radius: var(--r-full); background: var(--core-yellow); color: var(--core-black); white-space: nowrap; }
+.house.desk.spec .decision .q b a.pt-ref { color: inherit; border-bottom: 0; }
+.house.desk.spec .decision .q > span:not(.pill) { flex: 1; min-width: 12ch; }
+.house.desk.spec .decision .q .pill { margin: 0 0 0 auto; }
+.house.desk.spec .decision > p { margin-top: 10px; }
+.house.desk.spec .opts { margin-top: 14px; }
+.house.desk.spec .opt { border: 1px solid var(--ink); background: transparent; color: var(--ink); padding: 6px 14px; font-weight: 400; }
+.house.desk.spec .opt b { color: inherit; opacity: .6; }
+/* The fill is the CHOICE and nothing else. Before there is one, the
+   recommended option is the heavier outline and says so. */
+.house.desk.spec .opt.rec { background: transparent; color: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.house.desk.spec .opt.rec b { color: inherit; opacity: .6; }
+.house.desk.spec .opt.rec::after { content: 'recommended'; margin-left: 8px; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.house.desk.spec .opt.chosen { background: var(--ink); color: var(--ground); border-color: var(--ink); font-weight: 600; }
+.house.desk.spec .opt.chosen b { color: inherit; opacity: .7; }
+.house.desk.spec .opt.chosen::before { content: '\2713'; margin-right: 6px; }
+.house.desk.spec .opt.rec-soft { border-style: dashed; border-color: var(--ink-3); color: var(--ink-2); font-weight: 400; }
+.house.desk.spec button.opt:hover { border-color: var(--ink); background: var(--sunken); }
+.house.desk.spec button.opt.chosen:hover { background: var(--ink-2); }
+.house.desk.spec button.opt:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* the other callouts: a grey panel, never an outline, so none reads as a decision */
+.house.desk.spec .notebox, .house.desk.spec .blind { border: 0; border-radius: var(--r-md); background: var(--sunken); box-shadow: none; padding: 16px 20px; }
+.house.desk.spec .notebox.ok { background: linear-gradient(to bottom, var(--core-green) 6px, var(--sunken) 6px); padding-top: 22px; }
+.house.desk.spec .blind { background: linear-gradient(to bottom, var(--core-red) 6px, var(--sunken) 6px); padding-top: 22px; }
+.house.desk.spec .blind h3 { font-size: 14px; margin-bottom: 8px; }
+
+/* lists: plain, and an item that opens with its id shows it as a pill */
+.house.desk.spec section ul.idlist, .house.desk.spec section ol.idlist, .house.desk.spec header.top .idlist {
+  list-style: none; padding-left: 0; max-width: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 14px; }
+.house.desk.spec .idlist > li { grid-column: 1 / -1; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.house.desk.spec .idlist > li:last-child { border-bottom: 0; }
+.house.desk.spec .idlist > li.has-id { display: grid; grid-template-columns: subgrid; align-items: baseline; }
+/* the pill is the item's bullet */
+.house.desk.spec .idlist > li.has-id { padding-left: 0; }
+.house.desk.spec .idlist > li.has-id::before { content: none; }
+.house.desk.spec .idhead { display: inline-flex; align-items: center; gap: 6px; }
+.house.desk.spec .idpill, .house.desk.spec .idtag { display: inline-block; padding: 3px 10px; border-radius: var(--r-full);
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; line-height: 1.5; }
+.house.desk.spec .idpill { background: var(--ink); color: var(--ground); }
+.house.desk.spec .idpill a.pt-ref { color: inherit; border-bottom: 0; }
+.house.desk.spec .idtag { background: var(--sunken); color: var(--ink); }
+.house.desk.spec .idtag::first-letter { text-transform: uppercase; }
+.house.desk.spec .idtext { min-width: 0; max-width: 78ch; }
+.house.desk.spec section .idlist.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.house.desk.spec .idlist.cards > li.has-id { grid-column: auto; display: flex; flex-direction: column; gap: 10px;
+  border: 1px solid var(--rule-2); border-radius: var(--r-md); padding: 16px 18px; background: var(--surface); }
+.house.desk.spec .idlist.cards .idhead { display: flex; justify-content: space-between; }
+.house.desk.spec .idlist.cards .idtext { font-size: 13.5px; line-height: 1.5; }
+@media (max-width: 760px) { .house.desk.spec section .idlist.cards { grid-template-columns: 1fr; } }
+
+/* the change rails, wide enough to be seen beside a black band */
+.house.desk.spec .chg-rail { left: -17px; width: 13px; }
+.house.desk.spec .chg-rail::before { left: 4px; width: 5px; border-radius: 3px; }
+.house.desk.spec .chg-rail:hover::before { left: 3px; width: 7px; }
+.house.desk.spec .chg-rail.mine::before, .house.desk.spec .chg-rail.mine:hover::before { left: 4px; width: 5px; }
+
+/* ---------- side navigation: black, one bar of the accent per part ---------- */
+.house.desk.spec .sidenav { width: var(--sn-w); background: var(--core-black); color: var(--core-white);
+  border-right: 1px solid var(--core-anthracite); padding: 22px 14px 40px; }
+.house.desk.spec .sn-top { padding: 0 8px; margin-bottom: 12px; }
+.house.desk.spec .sn-top .eyebrow { color: var(--core-grey-300); }
+.house.desk.spec .sn-meta { color: var(--core-grey-300); }
+.house.desk.spec .sn-close { color: var(--core-white); }
+.house.desk.spec .sn-tools { padding: 0 8px; }
+.house.desk.spec .sn-filter { background: transparent; border-color: var(--core-grey-500); color: var(--core-white); border-radius: var(--r-sm); }
+.house.desk.spec .sn-filter::placeholder { color: var(--core-grey-300); opacity: 1; }
+.house.desk.spec .sn-filter:focus { outline: 2px solid var(--core-white); outline-offset: 1px; }
+.house.desk.spec .sn-btns button { border-color: var(--core-grey-500); color: var(--core-grey-300); }
+.house.desk.spec .sn-btns button:hover { border-color: var(--core-white); color: var(--core-white); }
+.house.desk.spec .sn-btns button[aria-pressed="true"] { color: var(--surface); }
+.house.desk.spec .sn-group { margin-bottom: 4px; }
+.house.desk.spec .sn-ghead { border-radius: var(--r-sm); padding-right: 10px; }
+.house.desk.spec .sn-fold { color: var(--core-grey-300); }
+.house.desk.spec .sn-glabel { align-items: center; gap: 10px; padding: 8px 6px 8px 2px; color: var(--core-white); font-weight: 300; }
+.house.desk.spec .sn-glabel:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+/* the part's number becomes its bar: the number is still in the band */
+.house.desk.spec .sn-num, .house.desk.spec .sn-group.current .sn-num { flex: none; width: 8px; min-width: 8px; height: 22px; border-radius: 4px;
+  background: var(--ac); color: transparent; font-size: 0; }
+.house.desk.spec .sn-group.current .sn-ghead { background: var(--core-white); }
+.house.desk.spec .sn-group.current .sn-glabel { color: var(--core-black); font-weight: 600; }
+.house.desk.spec .sn-group.current .sn-fold { color: var(--core-black); }
+.house.desk.spec .sn-count, .house.desk.spec .sn-count-mine { font-size: 11px; }
+.house.desk.spec .sn-count { color: var(--surface); }
+.house.desk.spec .sn-count-mine { color: var(--core-black); }
+.house.desk.spec .sn-prog { margin: 3px 10px 4px 34px; background: var(--core-anthracite); }
+.house.desk.spec .sn-prog::after { background: var(--ac); }
+.house.desk.spec .sn-list { margin: 2px 0 10px; border-left: 0; }
+.house.desk.spec .sn-item a { margin-left: 0; padding: 5px 10px 5px 34px; border-left: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--core-grey-300); }
+.house.desk.spec .sn-item a:hover { background: var(--core-anthracite); color: var(--core-white); }
+.house.desk.spec .sn-item a.passed { color: var(--core-grey-300); }
+.house.desk.spec .sn-item a.active { background: var(--core-anthracite); color: var(--core-white); font-weight: 600; }
+.house.desk.spec .sn-title, .house.desk.spec .sn-sub { display: block; overflow: visible; margin: 0; font-size: 12px; font-weight: inherit;
+  letter-spacing: 0; text-transform: none; line-height: 1.4; }
+.house.desk.spec .sn-item.hot .sn-title::after, .house.desk.spec .sn-item.hot .sn-sub::after { content: "changed"; display: inline-block;
+  margin-left: 7px; padding: 0 6px; border-radius: var(--r-full); background: var(--changed); color: var(--surface);
+  font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
+.house.desk.spec .sn-item.hot.mine a { padding-left: 34px; }
+.house.desk.spec .sn-tags i { padding: 0 7px; border-radius: var(--r-full); background: var(--core-yellow); color: var(--core-black); }
+@media (min-width: 1180px) {
+  .house.desk.spec.has-side { padding-left: var(--sn-w); }
+}
+@media print {
+  .house.desk.spec.has-side { padding-left: 0; }
+  .house.desk.spec .part-band, .house.desk.spec .pb-sq, .house.desk.spec .sec-sq, .house.desk.spec .pill, .house.desk.spec .idpill,
+  .house.desk.spec .counts .count, .house.desk.spec .notebox, .house.desk.spec .blind, .house.desk.spec .sp-sum > span,
+  .house.desk.spec .decision .q b, .house.desk.spec .opt.chosen { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .house.desk.spec .group-head.part-band, .house.desk.spec .sec-head { break-after: avoid; }
+}

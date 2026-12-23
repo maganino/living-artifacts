@@ -718,7 +718,7 @@ it, whatever an older comment claimed.
 
 ## Two things are called "template"
 
-A **layout** is how the page is drawn: `house`, `desk-research`, `brief`. This
+A **layout** is how the page is drawn: `house`, `desk-research`, `brief`, `spec`. This
 runtime owns them, and the next section is how to choose one.
 
 A **document template** is which sections a document has, what each is for, and
@@ -753,6 +753,7 @@ model; leaving it out means `house`.
 |---|---|---|
 | a PRD, a spec, a proposal | `house` (default) | tabs, one subject at a time, a hero with the thesis and the open questions |
 | research, analysis, an audit, a findings report | `desk-research` | one long page, sticky nav with a scroll-spy, stat tiles, bars, tiers, donuts, a grouped inventory table |
+| a PRD or a spec read as one long page | `spec` | the desk-research page and its side navigation, with components told apart by shape, an icon per section and one accent per part |
 | a one-pager, a memo, a short recommendation | `brief` | the house look with the tabs unfolded into one continuous page, read top to bottom |
 
 Three rules around it:
@@ -786,6 +787,46 @@ Two differences worth knowing:
   failing it.
 - **It prints as one piece.** Bands do not break across a page, and the top bar
   is dropped, because a one-pager is pasted and printed more often than a spec.
+
+## The spec template
+
+A PRD or a spec read as one long page. It is the desk-research page with the
+same behaviour (side navigation that follows the scroll, change rails, read
+marks, editing in place) and a different look: a black side navigation, a black
+band per part, an icon per section, and each component with its own shape.
+Select it with `"template": "spec"`. Added 23 December 2026. It renders through
+the `dk*` functions, and what differs lives in the `sp*` functions and in
+`runtime/spec.css`.
+
+Everything in *The desk-research template* below applies. What this layout adds:
+
+- **A level-2 heading is a part.** It opens with a black band: its `icon` in a
+  square of the part's accent, or its number when it has no icon, then its name
+  and what it holds (sections, sections changed, open decisions). `accent` on
+  the heading is `orange`, `green`, `yellow`, `red` or `grey`. With none set,
+  parts take orange, green, yellow, red in turn. An accent is a brand name and
+  never a colour: `build.mjs` rejects anything else.
+- **A level-3 heading is a section.** It opens with its `icon` in a square of
+  the part's accent, then the `eyebrow` over the `text`. A section with no
+  `icon` shows the first letter of its name. Here an icon on every section is
+  the point, so the rule in *Icons name what a section is about* against
+  iconing every heading does not apply to this layout.
+- **A list item that starts with a bold id** (`**U-01**`, `**P-12**`: one to
+  three capitals, a hyphen, digits) shows the id as a pill, and a short
+  parenthesis right after it, such as `(priority 1)`, as a tag beside it. Two
+  to four such items, each longer than about 120 characters, are cards side by
+  side. Anything else is rows.
+- **Pills are fills.** `ok` is green, `part` yellow, `no` red, `tier` and any
+  unmapped value light grey. `pillTones` takes one more tone here, `strong`,
+  for the value that has to stand out without being a judgement: a black pill.
+- **A decision is the only outlined card.** The filled option is the choice.
+  Before there is one, the recommended option has the heavier outline and says
+  "recommended". Other callouts are grey panels: `warning` with a red bar on
+  top, `ok` with a green one.
+- **The page states its own condition under the title:** how many parts, how
+  many sections changed, how many decisions are open. The last two appear only
+  when there are any, and both follow the reader as changes are marked read and
+  decisions are taken.
 
 ## The desk-research template
 

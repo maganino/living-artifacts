@@ -78,6 +78,8 @@ export function styleBundle() {
     + readFileSync(join(REPO, 'runtime/brand/tokens.css'), 'utf8') + '\n'
     + readFileSync(join(REPO, 'runtime/house.css'), 'utf8') + '\n'
     + readFileSync(join(REPO, 'runtime/desk.css'), 'utf8') + '\n'
+    /* spec restates desk, so it must come after it */
+    + readFileSync(join(REPO, 'runtime/spec.css'), 'utf8') + '\n'
     + readFileSync(join(REPO, 'runtime/brief.css'), 'utf8') + '\n'
     + readFileSync(join(REPO, 'runtime/la-style.css'), 'utf8');
 }
@@ -324,7 +326,7 @@ export function knownTemplates() {
 
 
 /* --- document templates ----------------------------------------------------
- * A LAYOUT says how a page is drawn: house, desk-research, brief. It lives in
+ * A LAYOUT says how a page is drawn: house, desk-research, brief, spec. It lives in
  * the runtime and this repo owns it.
  *
  * A DOCUMENT TEMPLATE says which sections a document has, what each one is FOR
@@ -432,6 +434,8 @@ export function normaliseNotes(m) {
 }
 
 /* --- validation: catch what only shows up after publishing ---------------- */
+/* The accents a level-2 heading may name in the spec layout. */
+export const ACCENTS = ['orange', 'green', 'yellow', 'red', 'grey'];
 export function validate(model) {
   const errs = [];
   if (!model.docId) errs.push('docId is required (it is the db path segment)');
@@ -448,6 +452,9 @@ export function validate(model) {
     else if (seen.has(b.id)) errs.push(`duplicate block id "${b.id}" — ids must be stable AND unique`);
     seen.add(b.id);
     if (!b.type) errs.push(`block ${b.id} has no type`);
+    /* an accent is one of the brand's, by name: a part never brings a colour */
+    if (b.accent != null && !ACCENTS.includes(b.accent))
+      errs.push(`block ${b.id}: accent "${b.accent}" is not one of ${ACCENTS.join(', ')}`);
     if (b.type === 'raw' && !b.html)
       errs.push(`raw block ${b.id} has no html — a raw block's content field is "html", not "text"`);
     if (b.type === 'mermaid' && !b.text)
