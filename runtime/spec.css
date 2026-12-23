@@ -10,8 +10,9 @@
      - an accent is a FILL with black on it, never the colour of text on white;
      - no colour here is new: every value is a brand token or one of the
        runtime's own (--changed, --amber). */
-/* the ground is white in the light theme; the dark theme keeps desk's own */
-.house.desk.spec { --ac: var(--core-orange); --sn-w: 264px; --ground: var(--bg-surface); }
+/* The ground is the extra-light grey and every section is a white card on it.
+   The dark theme keeps desk's own pair, where the card is the lighter one. */
+.house.desk.spec { --ac: var(--core-orange); --sn-w: 264px; --ground: var(--bg-sunken); }
 .house.desk.spec .ac-orange { --ac: var(--core-orange); }
 .house.desk.spec .ac-green { --ac: var(--core-green); }
 .house.desk.spec .ac-yellow { --ac: var(--core-yellow); }
@@ -24,19 +25,25 @@
 .house.desk.spec .eyebrow { font-weight: 400; letter-spacing: .12em; color: var(--ink-3); }
 .house.desk.spec .eyebrow.hot { color: var(--ink); font-weight: 600; }
 .house.desk.spec .sp-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.house.desk.spec .sp-sum > span, .house.desk.spec .pb-chg, .house.desk.spec .pb-open, .house.desk.spec .sec-chg {
+.house.desk.spec .sp-sum > span, .house.desk.spec .pb-chg, .house.desk.spec .pb-open {
   display: inline-block; padding: 3px 10px; border-radius: var(--r-full); font-size: 11px; font-weight: 600;
   letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; line-height: 1.5; }
-.house.desk.spec .sp-parts { background: var(--sunken); color: var(--ink); }
-.house.desk.spec .sp-chg, .house.desk.spec .pb-chg, .house.desk.spec .sec-chg { background: var(--changed); color: var(--surface); }
+.house.desk.spec .sp-parts { background: var(--surface); color: var(--ink); }
+/* what changed is a dot, never the word: a dot and a number where there is a
+   count, a dot alone on a section, with what changed on hover */
+.house.desk.spec .sp-chg, .house.desk.spec .pb-chg { background: var(--changed); color: var(--surface); cursor: default; }
+.house.desk.spec .sp-chg::before, .house.desk.spec .pb-chg::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor; margin-right: 6px; vertical-align: 1px; }
+.house.desk.spec .sec-chg { flex: none; align-self: center; width: 10px; height: 10px; border-radius: 50%; background: var(--changed);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--changed) 22%, transparent); margin-right: 6px; cursor: help; }
 .house.desk.spec .sp-open, .house.desk.spec .pb-open { background: var(--core-yellow); color: var(--core-black); }
 .house.desk.spec [hidden] { display: none !important; }
-.house.desk.spec .needs { border: 0; background: var(--sunken); }
+.house.desk.spec .needs { border: 0; background: var(--surface); }
 
 /* a part opens with a black band: its icon or its number in the accent, its
    name, and what it holds */
 .house.desk.spec .group-head.part-band { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  margin: 0 0 30px; padding: 12px 18px 12px 12px; border: 1px solid var(--rule); border-radius: var(--r-md);
+  margin: 0 0 24px; padding: 12px 18px 12px 12px; border: 1px solid var(--rule); border-radius: var(--r-md);
   background: var(--core-black); color: var(--core-white);
   font-size: 22px; font-weight: 300; letter-spacing: 0; text-transform: none; line-height: 1.25; }
 .house.desk.spec .group-head.part-band::after { content: none; }
@@ -51,10 +58,20 @@
 .house.desk.spec .part-band .reg-fold { margin-left: 0; background: transparent; color: var(--core-white); border-color: var(--core-grey-500); }
 .house.desk.spec .part-band .reg-fold:hover { border-color: var(--core-white); color: var(--core-white); }
 .house.desk.spec .part-band .reg-count { color: var(--core-grey-300); }
-.house.desk.spec .group + .group { margin-top: 64px; }
+.house.desk.spec .group + .group { margin-top: 56px; }
 
 /* a section opens with its icon in the part's accent, a label and its name */
-.house.desk.spec section { margin-bottom: 46px; }
+/* A section is a white card with a thin bar of its accent on top. The bar is
+   painted in the background, not clipped by an overflow, so a change rail at
+   the left of a block inside the card is never cut. */
+.house.desk.spec section { margin-bottom: 30px; padding: 30px 30px 32px; border-radius: var(--r-md);
+  background: linear-gradient(to bottom, var(--ac) 4px, var(--surface) 4px); }
+@media (max-width: 860px) {
+  .house.desk.spec section { margin-left: -28px; margin-right: -28px; padding: 24px 28px 26px; border-radius: 0; }
+}
+@media (max-width: 640px) {
+  .house.desk.spec section { margin-left: -18px; margin-right: -18px; padding: 22px 18px 24px; }
+}
 .house.desk.spec .sec-head { display: flex; flex-direction: row; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
 .house.desk.spec .la-blk.la-sechead { margin-bottom: 18px; }
 .house.desk.spec .la-blk.la-sechead > .sec-head { margin-bottom: 0; }
@@ -65,7 +82,9 @@
 .house.desk.spec .sec-tx { flex: 1; min-width: 0; }
 .house.desk.spec .sec-head h2 { font-size: 24px; font-weight: 300; line-height: 1.25; letter-spacing: 0; margin: 1px 0 0; }
 .house.desk.spec .sec-head p.note { margin-top: 8px; }
-.house.desk.spec .sec-chg { align-self: center; flex: none; }
+/* a section with a name and no label: the name sits level with the square */
+.house.desk.spec .sec-head.solo { align-items: center; }
+.house.desk.spec .sec-head.solo h2 { margin: 0; }
 
 /* tables: a frame, a header on the light grey, zebra rows */
 .house.desk.spec .tablewrap { border-color: var(--rule-2); }
@@ -190,19 +209,43 @@
 .house.desk.spec .sn-item a { margin-left: 0; padding: 5px 10px 5px 34px; border-left: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--core-grey-300); }
 .house.desk.spec .sn-item a:hover { background: var(--core-anthracite); color: var(--core-white); }
 .house.desk.spec .sn-item a.passed { color: var(--core-grey-300); }
+/* each section's accent, so the colours of the page are in the navigation too */
+.house.desk.spec .sn-item a { position: relative; }
+.house.desk.spec .sn-item a::before { content: ''; position: absolute; left: 17px; top: 10px; width: 8px; height: 8px; border-radius: 3px; background: var(--ac); }
 .house.desk.spec .sn-item a.active { background: var(--core-anthracite); color: var(--core-white); font-weight: 600; }
 .house.desk.spec .sn-title, .house.desk.spec .sn-sub { display: block; overflow: visible; margin: 0; font-size: 12px; font-weight: inherit;
   letter-spacing: 0; text-transform: none; line-height: 1.4; }
-.house.desk.spec .sn-item.hot .sn-title::after, .house.desk.spec .sn-item.hot .sn-sub::after { content: "changed"; display: inline-block;
-  margin-left: 7px; padding: 0 6px; border-radius: var(--r-full); background: var(--changed); color: var(--surface);
-  font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
-.house.desk.spec .sn-item.hot.mine a { padding-left: 34px; }
+/* changed and edited are dots at the right of the entry, purple and amber:
+   no word, no edge. The entry's title still says what changed. */
+.house.desk.spec .sn-item.hot .sn-title::after, .house.desk.spec .sn-item.hot .sn-sub::after, .house.desk.spec .sn-item.mine a::after { content: none; }
+.house.desk.spec .sn-item.hot a, .house.desk.spec .sn-item.mine a, .house.desk.spec .sn-item.hot.mine a { box-shadow: none; padding-left: 34px; }
+.house.desk.spec .sn-item a { padding-right: 34px; }
+.house.desk.spec .sn-chg, .house.desk.spec .sn-mine { display: none; position: absolute; top: 10px; right: 10px; width: 8px; height: 8px; border-radius: 50%; }
+.house.desk.spec .sn-chg { background: var(--changed); box-shadow: 0 0 0 1px var(--core-white); }
+.house.desk.spec .sn-mine { background: var(--amber); }
+.house.desk.spec .sn-item.hot .sn-chg, .house.desk.spec .sn-item.mine .sn-mine { display: block; }
+.house.desk.spec .sn-item.hot.mine .sn-mine { right: 23px; }
+/* the control that puts the panel away, at desktop widths only */
+.house.desk.spec .sn-pin { display: none; margin-left: auto; border: 1px solid var(--core-grey-500); background: none; color: var(--core-white);
+  border-radius: var(--r-sm); width: 26px; height: 24px; padding: 0; font-size: 14px; line-height: 1; cursor: pointer; }
+.house.desk.spec .sn-pin:hover { border-color: var(--core-white); }
+.house.desk.spec .sn-pin:focus-visible { outline: 2px solid var(--core-white); outline-offset: 2px; }
 .house.desk.spec .sn-tags i { padding: 0 7px; border-radius: var(--r-full); background: var(--core-yellow); color: var(--core-black); }
 @media (min-width: 1180px) {
   .house.desk.spec.has-side { padding-left: var(--sn-w); }
+  .house.desk.spec .sn-pin { display: block; }
+  /* Hidden: the panel slides out and leaves 12px of itself as a rail. It comes
+     back over the page, which does not move. */
+  .house.desk.spec.has-side.sn-hidden { padding-left: 12px; }
+  .house.desk.spec.has-side .sidenav { transition: transform .18s ease; }
+  .house.desk.spec.has-side.sn-hidden .sidenav { transform: translateX(calc(12px - 100%)); cursor: pointer; z-index: 12; }
+  .house.desk.spec.has-side.sn-hidden.sn-peek .sidenav { transform: none; cursor: auto; box-shadow: 8px 0 28px rgba(0,0,0,.28); }
 }
+@media (prefers-reduced-motion: reduce) { .house.desk.spec.has-side .sidenav { transition: none; } }
 @media print {
-  .house.desk.spec.has-side { padding-left: 0; }
+  .house.desk.spec { --ground: var(--bg-surface); }
+  .house.desk.spec.has-side, .house.desk.spec.has-side.sn-hidden { padding-left: 0; }
+  .house.desk.spec section { border: 1px solid var(--rule-2); break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .house.desk.spec .part-band, .house.desk.spec .pb-sq, .house.desk.spec .sec-sq, .house.desk.spec .pill, .house.desk.spec .idpill,
   .house.desk.spec .counts .count, .house.desk.spec .notebox, .house.desk.spec .blind, .house.desk.spec .sp-sum > span,
   .house.desk.spec .decision .q b, .house.desk.spec .opt.chosen { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

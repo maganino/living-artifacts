@@ -338,11 +338,11 @@
         if (c) { c.textContent = n; c.hidden = !n; }
         /* spec: the part's band counts the same sections */
         var pc = bands[gi] && bands[gi].querySelector('.pb-chg');
-        if (pc) { pc.textContent = n + ' changed'; pc.hidden = !n; }
+        if (pc) { pc.textContent = n; pc.setAttribute('aria-label', n + ' changed'); pc.hidden = !n; }
         total += n;
       });
       var hb = side.querySelector('[data-sn="hot"]'); if (hb) hb.textContent = 'Changed (' + total + ')';
-      var sm = wrap.querySelector('.sp-sum .sp-chg'); if (sm) { sm.textContent = total + ' changed'; sm.hidden = !total; }
+      var sm = wrap.querySelector('.sp-sum .sp-chg'); if (sm) { sm.textContent = total; sm.setAttribute('aria-label', total + ' changed'); sm.hidden = !total; }
     }
     touchedNodes.forEach(function (node) {
       var id = node.getAttribute('data-block-id'), b = model.blocks[blockIndex(id)];
@@ -3493,14 +3493,17 @@
     if (sec.eyebrow || sec.claim) {
       var hot = /added|corrected|round|new in/i.test(sec.eyebrow) ? ' hot' : '';
       var info = sec.block && sec.block.info ? '<p class="note">' + inline(sec.block.info) + '</p>' : '';
-      var words = (sec.eyebrow ? '<p class="eyebrow' + hot + '">' + esc(sec.eyebrow) + '</p>' : '') + (sec.claim ? '<h2>' + rText(sec.block, sec.claim) + '</h2>' : '') + info;
-      /* spec: the section opens with its icon in the part's accent, and says
-         itself when Claude changed something in it */
+      /* spec: a label that only repeats the name ("PROBLEM" over "Problem") is not drawn */
+      var solo = isSpec() && (!sec.eyebrow || !sec.claim || spSameWords(sec.eyebrow, sec.claim));
+      var words = (sec.eyebrow && !(solo && sec.claim) ? '<p class="eyebrow' + hot + '">' + esc(sec.eyebrow) + '</p>' : '') + (sec.claim ? '<h2>' + rText(sec.block, sec.claim) + '</h2>' : '') + info;
+      /* spec: the section opens with its icon in its accent, and a purple dot
+         says Claude changed something in it, with what on hover */
       if (isSpec()) words = spSquare(sec.block, spInitial(sec.claim || sec.eyebrow), 'sec-sq') + '<div class="sec-tx">' + words + '</div>'
-        + '<span class="sec-chg"' + (spSecHot(sec, latestClaudeRev()) ? '' : ' hidden') + '>Changed</span>';
-      head = wrapBlk(sec.block, '<div class="sec-head">' + words + '</div>', 'la-sechead');
+        + '<span class="sec-chg" role="img" aria-label="changed" title="' + esc(spWhats(sec)) + '"' + (spSecHot(sec, latestClaudeRev()) ? '' : ' hidden') + '></span>';
+      head = wrapBlk(sec.block, '<div class="sec-head' + (solo && !info ? ' solo' : '') + '">' + words + '</div>', 'la-sechead');
     }
-    return '<section id="' + esc(tabId + '-' + sec.id) + '">' + (sec.bid ? '<span id="' + esc(sec.bid) + '"></span>' : '') + head + dkBody(sec).join('\n') + '</section>';
+    var sac = isSpec() ? spSecAccent(sec) : '';
+    return '<section' + (sac ? ' class="ac-' + sac + '"' : '') + ' id="' + esc(tabId + '-' + sec.id) + '">' + (sec.bid ? '<span id="' + esc(sec.bid) + '"></span>' : '') + head + dkBody(sec).join('\n') + '</section>';
   }
   /* ------------------------------------------------------------- spec ----
      A fourth read-mode layout, selected by `template: "spec"`: the
@@ -3522,6 +3525,15 @@
     if (a === 'gray') a = 'grey';
     return SP_ACCENTS[a] ? a : SP_CYCLE[ti % SP_CYCLE.length];
   }
+  /* A section may name its own accent, which then wins over its part's for
+     its square, the bar on its card and its dot in the side navigation. On a
+     page with one part, which is every page still in discovery, this is the
+     only way the page gets more than one colour. */
+  function spSecAccent(sec) {
+    var a = String((sec.block && sec.block.accent) || '').trim().toLowerCase();
+    if (a === 'gray') a = 'grey';
+    return SP_ACCENTS[a] ? a : '';
+  }
   /* The square that opens a part or a section: the heading's icon, else the
      fallback (a number, a first letter), so it is never empty. */
   function spSquare(b, fallback, cls) {
@@ -3534,6 +3546,20 @@
   }
   function spSecHot(s, last) {
     return last > 0 && (s.block ? [s.block] : []).concat(s.blocks).some(function (b) { return b.touched && b.touched.by === 'claude' && b.touched.rev >= last; });
+  }
+  /* the same words, whatever the case, the punctuation and the spaces */
+  function spSameWords(a, b) {
+    var n = function (x) { return String(x || '').toLowerCase().replace(/[^a-z0-9\u00C0-\u024F]+/g, ''); };
+    return n(a) === n(b);
+  }
+  /* what Claude said it changed in a section, for the dot's hover: the same
+     sentences the side navigation shows, on the same pages */
+  function spWhats(s) {
+    var whats = [];
+    if (pageEdit || model.publicMarks) (s.block ? [s.block] : []).concat(s.blocks).forEach(function (b) {
+      if (b.touched && b.touched.by === 'claude' && b.touched.what) whats.push(String(b.touched.what));
+    });
+    return whats.length ? (whats.length > 1 ? whats.map(function (x) { return '\u2022 ' + x; }).join('\n') : whats[0]) : 'Changed in the last round';
   }
   function spOpenDecision(b) {
     return b.type === 'callout' && b.variant === 'decision' && !b.decision && !/\b(decided|answered|closed)\b/i.test(String(b.title || ''));
@@ -3556,7 +3582,7 @@
       + spSquare(t.block, String(ti + 1), 'pb-sq')
       + '<span class="pb-name">' + rText(t.block, t.label) + '</span>'
       + '<span class="pb-meta"><span>' + spPlural(c.n, 'section') + '</span>'
-      + '<span class="pb-chg"' + (c.changed ? '' : ' hidden') + '>' + c.changed + ' changed</span>'
+      + '<span class="pb-chg" aria-label="' + c.changed + ' changed" title="Sections changed in the last round"' + (c.changed ? '' : ' hidden') + '>' + c.changed + '</span>'
       + (c.open ? '<span class="pb-open">' + spPlural(c.open, 'open decision') + '</span>' : '') + '</span></div>');
   }
   /* the state of the page in one row, under its title */
@@ -3564,7 +3590,7 @@
     var changed = 0, open = 0;
     tabs.forEach(function (t) { var c = spPart(t); changed += c.changed; open += c.open; });
     return '<div class="sp-sum"><span class="sp-parts">' + spPlural(tabs.length, 'part') + '</span>'
-      + '<span class="sp-chg"' + (changed ? '' : ' hidden') + '>' + changed + ' changed</span>'
+      + '<span class="sp-chg" aria-label="' + changed + ' changed" title="Sections changed in the last round"' + (changed ? '' : ' hidden') + '>' + changed + '</span>'
       + (open ? '<span class="sp-open">' + spPlural(open, 'open decision') + '</span>' : '') + '</div>';
   }
   /* A list whose items open with a bold id (**U-01**, **P-12**) shows the id
@@ -3623,11 +3649,14 @@
         var dec = blocks.filter(function (b) { return b.type === 'callout' && b.variant === 'decision'; })
           .map(function (b) { var m = String(b.title || '').match(/^\s*([A-Z]{1,3}-\d+)/); return m ? m[1] : 'Decision'; });
         totalSecs++;
-        return '<li class="sn-item' + (hot ? ' hot' : '') + (mine ? ' mine' : '') + '"' + tip + ' data-sn-text="' + esc(((s.eyebrow || '') + ' ' + (s.claim || '')).toLowerCase()) + '">'
+        var sac = spec ? spSecAccent(s) : '';
+        return '<li class="sn-item' + (hot ? ' hot' : '') + (mine ? ' mine' : '') + (sac ? ' ac-' + sac : '') + '"' + tip + ' data-sn-text="' + esc(((s.eyebrow || '') + ' ' + (s.claim || '')).toLowerCase()) + '">'
           + '<a href="#' + esc(t.id + '-' + s.id) + '">'
           /* spec lists a section by its name; its label shows only when it has no name */
           + (s.eyebrow && !(spec && s.claim) ? '<span class="sn-title">' + esc(s.eyebrow) + '</span>' : '')
           + (s.claim ? '<span class="sn-sub">' + esc(s.claim) + '</span>' : '')
+          /* spec: a dot each, not a word; they show with the classes above */
+          + (spec ? '<i class="sn-chg" role="img" aria-label="changed"></i><i class="sn-mine" role="img" aria-label="edited"></i>' : '')
           + (dec.length ? '<span class="sn-tags">' + dec.map(function (d) { return '<i>' + esc(d) + '</i>'; }).join('') + '</span>' : '')
           + '</a></li>';
       }).join('');
@@ -3643,6 +3672,7 @@
     }).join('');
     return '<aside class="sidenav" aria-label="Contents">'
       + '<div class="sn-top"><span class="eyebrow">Contents</span><span class="sn-meta">' + tabs.length + ' parts · ' + totalSecs + ' sections</span>'
+      + (spec ? '<button type="button" class="sn-pin" aria-pressed="true" aria-label="Hide the contents panel" title="Hide the contents panel">\u00AB</button>' : '')
       + '<button type="button" class="sn-close" aria-label="Close contents">×</button></div>'
       + '<div class="sn-tools"><input type="search" class="sn-filter" placeholder="Filter sections" aria-label="Filter sections">'
       + '<div class="sn-btns"><button type="button" data-sn="open">Expand all</button><button type="button" data-sn="close">Collapse all</button>'
@@ -3978,10 +4008,60 @@
   /* Folding, filtering and the reading position for the side navigation. The
      reader's own unfolds are kept across re-renders in `sideOpen`; everything
      else follows the scroll. */
-  var sideOpen = {}, sideHot = false;
+  var sideOpen = {}, sideHot = false, sideDoc = null;
+  /* spec: the panel can be put away. Hidden, it leaves a slim rail at the left
+     edge and comes back OVER the page when the pointer reaches that edge, when
+     focus enters it or when the rail is tapped, then leaves again a moment
+     after the pointer does. Pinned or hidden is the reader's screen, kept in
+     localStorage like the read marks and never in the document. */
+  function sideKey() { return 'la-side:' + (model && model.docId); }
+  function wireSidePin(house, side) {
+    var pin = side.querySelector('.sn-pin'); if (!pin) return;
+    var hidden = false, timer = null;
+    try { hidden = localStorage.getItem(sideKey()) === 'hidden'; } catch (e) { /* private mode */ }
+    function peek(on) {
+      clearTimeout(timer); timer = null;
+      house.classList.toggle('sn-peek', !!on && hidden);
+    }
+    function later() { clearTimeout(timer); timer = setTimeout(function () {
+      var over = false; try { over = side.matches(':hover'); } catch (e) { /* no :hover here */ }
+      if (!over && !side.contains(document.activeElement)) peek(false);
+    }, 300); }
+    function set(on, keepOpen) {
+      hidden = on;
+      try { if (on) localStorage.setItem(sideKey(), 'hidden'); else localStorage.removeItem(sideKey()); } catch (e) { /* private mode */ }
+      house.classList.toggle('sn-hidden', on);
+      pin.setAttribute('aria-pressed', on ? 'false' : 'true');
+      pin.textContent = on ? '\u00BB' : '\u00AB';
+      pin.title = on ? 'Keep the contents panel open' : 'Hide the contents panel';
+      pin.setAttribute('aria-label', pin.title);
+      peek(on && keepOpen);
+    }
+    pin.addEventListener('click', function (e) { e.stopPropagation(); if (hidden) set(false); else { set(true); pin.blur(); } });
+    side.addEventListener('mouseenter', function () { if (hidden) peek(true); });
+    side.addEventListener('mouseleave', function () { if (hidden) later(); });
+    side.addEventListener('focusin', function () { if (hidden) peek(true); });
+    side.addEventListener('focusout', function () { if (hidden) later(); });
+    /* a tap on the rail */
+    side.addEventListener('click', function () { if (hidden && !house.classList.contains('sn-peek')) peek(true); });
+    /* the page is re-rendered on every change: one pair of listeners, not one per render */
+    if (sideDoc) { document.removeEventListener('mousemove', sideDoc.move); document.removeEventListener('keydown', sideDoc.key); }
+    sideDoc = {
+      move: function (e) { if (hidden && e.clientX <= 24 && !house.classList.contains('sn-peek')) peek(true); },
+      key: function (e) {
+        if (e.key !== 'Escape' || !hidden || !house.classList.contains('sn-peek')) return;
+        if (side.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
+        peek(false);
+      }
+    };
+    document.addEventListener('mousemove', sideDoc.move);
+    document.addEventListener('keydown', sideDoc.key);
+    set(hidden);
+  }
   function wireSideNav(house) {
     var side = house.querySelector('.sidenav'); if (!side) return;
     house.classList.add('has-side');
+    wireSidePin(house, side);
     var groups = [].slice.call(side.querySelectorAll('.sn-group'));
     var filter = side.querySelector('.sn-filter'), current = null;
     function setOpen(g, on) {

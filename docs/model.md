@@ -70,10 +70,13 @@ later round. Never renumber, never reuse a dead id.
                            // the icons a document names travel with it. In the
                            // `spec` layout a level-2 or level-3 heading draws it
                            // in the square that opens the part or the section.
-  "accent": "green",       // LEVEL-2 HEADINGS, `spec` layout only: the part's
-                           // accent, one of orange, green, yellow, red, grey.
-                           // Left out, parts take orange, green, yellow, red
-                           // in turn. Any other value fails the build.
+  "accent": "green",       // LEVEL-2 and LEVEL-3 HEADINGS, `spec` layout only:
+                           // one of orange, green, yellow, red, grey. On a
+                           // part (level 2) it colours the part and its
+                           // sections. Left out, parts take orange, green,
+                           // yellow, red in turn. On a section (level 3) it
+                           // wins over the part's for that section. Any other
+                           // value fails the build.
   "touched": { "rev": 7, "by": "viewer" }          // amber until Claude's next rebuild
   // or, when Claude answered a note:
   // "touched": { "rev": 8, "by": "claude", "spans": ["calendar weeks"] }
@@ -150,7 +153,10 @@ band, the squares of its sections and its bar in the side navigation take that
 colour. With no `accent`, parts take orange, green, yellow, red in turn, by
 their order. `icon` on a level-2 heading is drawn in the band, and on a level-3
 heading in the square that opens the section. A part with no icon shows its
-number and a section with no icon shows the first letter of its name. The other
+number and a section with no icon shows the first letter of its name. A level-3 heading may
+name its own `accent`, with the same five values: it wins over the part's for
+that section's square, the bar on its card and its dot in the side navigation.
+A section that names none keeps its part's. The other
 layouts ignore `accent`. In the same layout a table's `pillTones` may give a
 value the tone `strong`, a black pill.
 

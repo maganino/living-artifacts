@@ -808,7 +808,12 @@ Everything in *The desk-research template* below applies. What this layout adds:
   never a colour: `build.mjs` rejects anything else.
 - **A level-3 heading is a section.** It opens with its `icon` in a square of
   the part's accent, then the `eyebrow` over the `text`. A section with no
-  `icon` shows the first letter of its name. Here an icon on every section is
+  `icon` shows the first letter of its name. Each section is a white card on
+  a light grey ground, with a thin bar of its accent on top. A section may set
+  its own `accent` (same five values), which wins over the part's for its
+  square, its bar and its dot in the side navigation. On a page with one part,
+  which is every page still in discovery, give the sections accents, otherwise
+  the whole page is one colour. Here an icon on every section is
   the point, so the rule in *Icons name what a section is about* against
   iconing every heading does not apply to this layout.
 - **A list item that starts with a bold id** (`**U-01**`, `**P-12**`: one to
@@ -823,8 +828,20 @@ Everything in *The desk-research template* below applies. What this layout adds:
   Before there is one, the recommended option has the heavier outline and says
   "recommended". Other callouts are grey panels: `warning` with a red bar on
   top, `ok` with a green one.
+- **A label that repeats the name is not drawn.** When `eyebrow` and `text`
+  are the same words, whatever the case and punctuation, the section shows
+  the name alone. The model keeps both.
+- **What changed is a dot, never the word.** A purple dot on a changed
+  section and on its entry in the side navigation, with what changed on
+  hover. A dot and a number on the band and under the title. The reader's own
+  edits are an amber dot in the navigation.
+- **The side navigation can be put away.** A control in its top row hides it
+  and leaves a slim rail. Hidden, it comes back over the page when the pointer
+  reaches the left edge, when focus enters it or when the rail is tapped, and
+  leaves about 300ms after the pointer does. Escape puts it away. The choice
+  is the reader's, kept in localStorage and never in the model.
 - **The page states its own condition under the title:** how many parts, how
-  many sections changed, how many decisions are open. The last two appear only
+  many sections changed (a dot and the number), how many decisions are open. The last two appear only
   when there are any, and both follow the reader as changes are marked read and
   decisions are taken.
 

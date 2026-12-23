@@ -2057,10 +2057,16 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
   eq('a part without one shows its number', bands[1].querySelector('.pb-sq').textContent, '2');
   eq('the band names the part', bands[1].querySelector('.pb-name').textContent, 'Epic');
   ok('and counts its sections, its changes and its open decisions',
-    /^2 sections/.test(bands[0].querySelector('.pb-meta').textContent) && !bands[0].querySelector('.pb-chg').hidden
+    /^2 sections/.test(bands[0].querySelector('.pb-meta').textContent) && !bands[0].querySelector('.pb-chg').hidden && bands[0].querySelector('.pb-chg').textContent === '1'
     && bands[1].querySelector('.pb-chg').hidden && bands[1].querySelector('.pb-open').textContent === '1 open decision');
   eq('the page says its state under the title',
-    [...r.d.querySelectorAll('.sp-sum > span:not([hidden])')].map((x) => x.textContent).join(' | '), '2 parts | 1 changed | 1 open decision');
+    [...r.d.querySelectorAll('.sp-sum > span:not([hidden])')].map((x) => x.textContent).join(' | '), '2 parts | 1 | 1 open decision');
+  eq('a count of changes is a dot and a number, named for a screen reader', r.d.querySelector('.sp-sum .sp-chg').getAttribute('aria-label'), '1 changed');
+  ok('no element of the reader\u2019s page is the word "Changed"',
+    ![...r.d.querySelectorAll('.house *')].some((n) => /^changed$/i.test((n.textContent || '').trim())));
+  const rdot = heads[0].querySelector('.sec-chg');
+  ok('a changed section carries a dot, named "changed"', !rdot.hidden && rdot.textContent === '' && rdot.getAttribute('aria-label') === 'changed' && !!rdot.title);
+  ok('and so does its entry in the side navigation', sn[0].querySelector('.sn-item.hot .sn-chg').getAttribute('aria-label') === 'changed');
 
   const lists = [...r.d.querySelectorAll('.idlist')];
   eq('an id at the start of a list item becomes a pill', lists[0].querySelector('.idpill').textContent, 'U-01');
@@ -2074,9 +2080,51 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
   ok('an ok callout is told apart from a note', !!r.d.querySelector('.notebox.ok') && !!r.d.querySelector('.blind'));
   ok('a reader sees the decision and cannot press it', !!r.d.querySelector('.decision .opt.rec') && !r.d.querySelector('.opts button'));
 
+  /* a section may name its own accent, which wins over its part's */
+  const mixed = specDoc(); mixed.blocks.find((b) => b.id === 'p-s2').accent = 'green';
+  const mx = boot(wrap(buildBody(mixed), 'Spec'), { use: async () => null });
+  await settle();
+  const msecs = [...mx.d.querySelectorAll('.group section')], mitems = [...mx.d.querySelectorAll('.sn-item')];
+  ok('a section that names its accent carries it on its card', msecs[1].classList.contains('ac-green'));
+  ok('and on its entry in the side navigation', mitems[1].classList.contains('ac-green'));
+  ok('a section that names none stays in its part\u2019s accent', !/\bac-/.test(msecs[0].className) && !/\bac-/.test(mitems[0].className));
+  const badSec = specDoc(); badSec.blocks.find((b) => b.id === 'p-s2').accent = 'blue';
+  ok('a section accent is validated like a part\u2019s', validate(badSec).some((e) => /accent/.test(e)));
+
+  /* a label that only repeats the name is not drawn twice */
+  const twice = specDoc(); Object.assign(twice.blocks.find((b) => b.id === 'p-s2'), { eyebrow: ' WHAT THEY CAN DO. ' });
+  const tw = boot(wrap(buildBody(twice), 'Spec'), { use: async () => null });
+  await settle();
+  const th = [...tw.d.querySelectorAll('.sec-head')];
+  ok('a label equal to the name, whatever its case and punctuation, is not drawn', !th[1].querySelector('.eyebrow') && th[1].classList.contains('solo') && th[1].querySelector('h2').textContent === 'What they can do');
+  ok('a label that says something else still is', !!th[0].querySelector('.eyebrow') && !th[0].classList.contains('solo'));
+  eq('and the model keeps it', tw.model().blocks.find((b) => b.id === 'p-s2').eyebrow, ' WHAT THEY CAN DO. ');
+
   /* the writer: everything the desk page does still works here */
   const w = boot(wrap(buildBody(specDoc()), 'Spec'), { page: true });
   await settle();
+  eq('for the writer the section dot carries what Claude said it changed', w.d.querySelector('.sec-chg').title, 'New figures.');
+
+  /* the panel can be put away: the reader's screen, never the document */
+  const wh = () => w.d.querySelector('.house');
+  ok('the panel opens pinned', !wh().classList.contains('sn-hidden') && w.d.querySelector('.sn-pin').getAttribute('aria-pressed') === 'true');
+  w.d.querySelector('.sn-pin').click();
+  ok('its control hides it', wh().classList.contains('sn-hidden') && !wh().classList.contains('sn-peek'));
+  eq('the choice is kept in localStorage', w.w.localStorage.getItem('la-side:spec'), 'hidden');
+  ok('and never in the model or the journal', !/sn-hidden|la-side|"hidden"/.test(JSON.stringify(w.model())) && !w.ops().some((o) => /side|pin/.test(o.op)));
+  w.d.dispatchEvent(new w.w.MouseEvent('mousemove', { clientX: 300, bubbles: true }));
+  ok('the pointer elsewhere leaves it hidden', !wh().classList.contains('sn-peek'));
+  w.d.dispatchEvent(new w.w.MouseEvent('mousemove', { clientX: 10, bubbles: true }));
+  ok('the pointer at the left edge brings it over the page', wh().classList.contains('sn-peek') && wh().classList.contains('sn-hidden'));
+  w.d.dispatchEvent(new w.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok('Escape puts it away', !wh().classList.contains('sn-peek'));
+  w.d.querySelector('.sn-filter').dispatchEvent(new w.w.FocusEvent('focusin', { bubbles: true }));
+  ok('focus into it shows it', wh().classList.contains('sn-peek'));
+  w.d.querySelector('.sidenav').dispatchEvent(new w.w.MouseEvent('mouseleave'));
+  await new Promise((r) => setTimeout(r, 380));
+  ok('and it leaves a moment after the pointer does', !wh().classList.contains('sn-peek'));
+  w.d.querySelector('.sn-pin').click();
+  ok('the same control pins it back', !wh().classList.contains('sn-hidden') && w.w.localStorage.getItem('la-side:spec') === null);
   ok('the writer gets a change rail on what Claude changed', !!blockEl(w.d, 'p-st').querySelector('button.chg-rail'));
   ok('a part named for no register stays unfolded, whatever its band counts', !w.d.querySelector('.group.reg'));
   [...w.d.querySelectorAll('.opts [data-opt]')].find((c) => c.dataset.opt === 'b').click();
