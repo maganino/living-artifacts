@@ -2010,7 +2010,7 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
       { id: 'p-lede', type: 'para', text: 'Admins pay for seats nobody uses.', tags: [] },
       { id: 'p-h1', type: 'heading', level: 2, text: 'Discovery', icon: 'magnifying-glass', tags: [] },
       { id: 'p-s1', type: 'heading', level: 3, eyebrow: 'Problem', text: 'The figures', icon: 'alert', tags: [] },
-      { id: 'p-st', type: 'table', variant: 'stats', head: ['Value', 'Label', 'Tone'], rows: [['38', 'customers above 50 seats', 'mute'], ['11', 'seat requests', 'no']], tags: [],
+      { id: 'p-st', type: 'table', variant: 'stats', head: ['Value', 'Label', 'Tone'], rows: [['', 'Seats are asked for and cannot be bought', 'lead'], ['38', 'customers above 50 seats', 'mute'], ['11', 'seat requests', 'no'], ['', 'No request is older than a month', '']], tags: [],
         touched: { rev: 3, by: 'claude', what: 'New figures.' } },
       { id: 'p-s2', type: 'heading', level: 3, eyebrow: 'Use cases', text: 'What they can do', tags: [] },
       { id: 'p-l', type: 'list', tags: [], items: [
@@ -2075,7 +2075,11 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
   ok('two long items with ids are cards', lists[0].classList.contains('cards'));
   ok('a mixed list is rows, and an item with no id has no pill',
     !lists[1].classList.contains('cards') && lists[1].querySelectorAll('.idpill').length === 1 && lists[1].children.length === 2);
-  eq('a stats table is still tiles', r.d.querySelectorAll('.counts .count').length, 2);
+  eq('a stats table is still tiles', r.d.querySelectorAll('.counts .count').length, 4);
+  eq('a row of tone lead is the message over the tiles, with no figure', r.d.querySelector('.counts .count.lead').innerHTML.replace(/<span>|<\/span>/g, ''), 'Seats are asked for and cannot be bought');
+  ok('the message comes first', r.d.querySelector('.counts').firstElementChild.classList.contains('lead'));
+  ok('a row with no value is a statement tile', r.d.querySelectorAll('.counts .count.say').length === 1 && !r.d.querySelector('.counts .count.say b'));
+  eq('a tile with a value keeps it', r.d.querySelectorAll('.counts .count b').length, 2);
   ok('a pill takes its tone from the table', !!r.d.querySelector('td .pill.strong') && !!r.d.querySelector('td .pill.ok'));
   ok('an ok callout is told apart from a note', !!r.d.querySelector('.notebox.ok') && !!r.d.querySelector('.blind'));
   ok('a reader sees the decision and cannot press it', !!r.d.querySelector('.decision .opt.rec') && !r.d.querySelector('.opts button'));
@@ -2140,7 +2144,7 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
 
   /* The same document as desk-research: nothing of the spec look, and the very
      markup that layout drew before spec existed. The hash is of the reader's
-     page as it was on 23 December 2026, at 1e484c8. A deliberate change to the
+     page as it was on 24 December 2026, with a message row and a statement tile in the fixture. A deliberate change to the
      desk-research render moves it: check the change, then replace the hash. */
   const d = boot(wrap(buildBody(specDoc({ template: 'desk-research' })), 'Spec'), { use: async () => null });
   await settle();
@@ -2149,7 +2153,7 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
   ok('and draws none of the spec components', !dh.querySelector('.sec-sq, .part-band, .idpill, .sp-sum, .sec-chg, [class*="ac-"]'));
   eq('desk-research output for the fixture is unchanged',
     createHash('sha256').update(dh.className + '\n' + dh.innerHTML).digest('hex'),
-    '99d99600308d961b7c4ee3a15e1da2da20a7f8daad908598d94d5d181ad3c9a2');
+    '784dc5d9fd689657a643cc89e3024fafea844ee9606b9b2ff4c83b09dd748920');
 }
 
 console.log('\nediting a list keeps a bold label at the start of an item');

@@ -113,6 +113,9 @@
 .house.desk.spec .counts .count.hot { --tone: var(--core-orange); }
 .house.desk.spec .count b { font-family: inherit; font-size: 32px; font-weight: 600; letter-spacing: 0; line-height: 1.2; }
 .house.desk.spec .count span { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--ink-2); margin-top: 2px; }
+.house.desk.spec .counts .count.lead { --tone: var(--core-orange); }
+.house.desk.spec .count.lead span { font-size: 19px; font-weight: 600; line-height: 1.35; color: var(--ink); margin-top: 0; }
+.house.desk.spec .count.say span { font-size: 14.5px; font-weight: 500; line-height: 1.4; color: var(--ink); margin-top: 0; }
 
 /* a decision: an outlined card, its id on yellow, the options as pills */
 .house.desk.spec .decision { border: 2px solid var(--ink); border-radius: var(--r-md); padding: 16px 20px; box-shadow: none; }

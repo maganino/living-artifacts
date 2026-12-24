@@ -3247,9 +3247,15 @@
     return String(text || '').split(/\n\s*\n/).filter(function (x) { return x.trim(); })
       .map(function (x) { return '<p>' + rText(b, x.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('');
   }
+  /* Tiles. A row is [value, label, tone]. Tone `lead` makes the row the
+     message of the section: one full-width sentence over the tiles. A row
+     with no value is a statement tile: a short sentence, no figure. */
   function dkStats(b) {
     return '<div class="counts">' + (b.rows || []).map(function (r, ri) {
-      return '<div class="count ' + dkTone(r[2]) + '" data-cell="r' + ri + 'c0"><b>' + rText(b, r[0] || '', 'r' + ri + 'c0') + '</b><span>' + rText(b, r[1] || '', 'r' + ri + 'c1') + '</span></div>';
+      var lead = String(r[2] || '').trim().toLowerCase() === 'lead', bare = lead || !String(r[0] || '').trim();
+      return '<div class="count ' + (lead ? 'lead' : dkTone(r[2])) + (bare && !lead ? ' say' : '') + '" data-cell="r' + ri + (bare ? 'c1' : 'c0') + '">'
+        + (bare ? '' : '<b>' + rText(b, r[0] || '', 'r' + ri + 'c0') + '</b>')
+        + '<span>' + rText(b, r[1] || '', 'r' + ri + 'c1') + '</span></div>';
     }).join('') + '</div>';
   }
   function dkNum(s) { var m = String(s || '').replace(/[,\s]/g, '').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : 0; }

@@ -83,6 +83,9 @@
 .house.desk .count.part { border-left: 3px solid var(--core-yellow); }
 .house.desk .count.no { border-left: 3px solid var(--core-red); }
 .house.desk .count.hot { border-left: 3px solid var(--core-orange); }
+.house.desk .count.lead { grid-column: 1 / -1; }
+.house.desk .count.lead span, .house.desk .count.say span { font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--ink); margin-top: 0; }
+.house.desk .count.lead span { font-size: 18px; font-weight: 600; line-height: 1.35; }
 
 /* bar rows */
 .house.desk .funnel { display: flex; flex-direction: column; gap: 10px; }
