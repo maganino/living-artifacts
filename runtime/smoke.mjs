@@ -2152,5 +2152,18 @@ console.log('\nthe spec layout: the desk page, its components told apart by shap
     '99d99600308d961b7c4ee3a15e1da2da20a7f8daad908598d94d5d181ad3c9a2');
 }
 
+console.log('\nediting a list keeps a bold label at the start of an item');
+{
+  const e = boot(wrap(buildBody(fixture()), 'x'));
+  await settle();
+  clickBody(blockEl(e.d, 'b-three'));
+  commitEdit(e, 'b-three', '**Today:** alpha\n- beta\n* gamma\n*delta* stays');
+  const items = e.w.__la.model().blocks.find((b) => b.id === 'b-three').items;
+  eq('the bold label keeps both stars', items[0], '**Today:** alpha');
+  eq('a dash bullet is still stripped', items[1], 'beta');
+  eq('a star bullet is still stripped', items[2], 'gamma');
+  eq('an item opening in italics keeps its star', items[3], '*delta* stays');
+}
+
 console.log(failed ? `\n${failed} failing\n` : '\nall green\n');
 process.exit(failed ? 1 : 0);

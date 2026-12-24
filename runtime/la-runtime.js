@@ -726,7 +726,11 @@
   function applySource(b, src) {
     switch (b.type) {
       case 'list':
-        b.items = src.split('\n').map(function (l) { return l.replace(/^\s*[-*]\s*/, '').trim(); })
+        /* A bullet marker is a dash or a star FOLLOWED BY A SPACE. Until 24
+           December 2026 the star alone was enough, so an item opening with a
+           bold label ("**Today:** ...") lost one star on every edit and its
+           label stopped being bold. */
+        b.items = src.split('\n').map(function (l) { return l.replace(/^\s*[-*]\s+/, '').trim(); })
           .filter(Boolean);
         break;
       case 'table':
